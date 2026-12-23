@@ -15,8 +15,7 @@ func TestMove_Score(t *testing.T) {
 	}
 }
 
-// These are the current values: the end of game penalty is n² for each
-// remaining color, whereas the usual SameGame rule is (n-2)².
+// The js-games.de rule: the penalty applies once to all the remaining blocks.
 func TestState_Score(t *testing.T) {
 	tests := []struct {
 		histogram chaingame.Histogram
@@ -24,7 +23,9 @@ func TestState_Score(t *testing.T) {
 	}{
 		{chaingame.Histogram{}, 1000},
 		{chaingame.Histogram{chaingame.Red: 1}, -1},
+		{chaingame.Histogram{chaingame.Red: 2}, 0},
 		{chaingame.Histogram{chaingame.Red: 3, chaingame.Blue: 4}, -25},
+		{chaingame.Histogram{chaingame.Red: 4, chaingame.Green: 4, chaingame.Blue: 4}, -100},
 	}
 
 	for _, test := range tests {
