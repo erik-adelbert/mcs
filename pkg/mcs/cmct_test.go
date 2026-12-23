@@ -63,7 +63,7 @@ func TestConcurrentSearch_Oversampling(t *testing.T) {
 
 	root.Lock()
 	defer root.Unlock()
-	if root.ε > 1 {
-		t.Errorf("ε is a probability, got %g", root.ε)
+	if root.ε != 0.03 {
+		t.Errorf("oversampling must not change ε, got %g", root.ε)
 	}
 }

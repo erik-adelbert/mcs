@@ -269,12 +269,10 @@ func (n *Node) Downselect() *Node {
 				}
 			}
 		}
-		// oversampling:
-		// - feels like it could escape from local optimums here.
+		// oversampling: every child is busy, pick one at random.
 		// - feels like a prover stage could be plugged-in here.
 		node = n.down[rand.Intn(len(n.down))]
-		n.ε = min(2*n.ε, 1) // 1 is already a purely random choice
-		log.Printf("downselect: oversampling %p over %d, increased entropy %g\n", node, len(n.down), n.ε)
+		log.Printf("downselect: oversampling %p over %d\n", node, len(n.down))
 
 	undersampling:
 		// very core idea of Monte-Carlo tree: it's desirable to undersample, hopefully, with some sense.
@@ -316,11 +314,7 @@ func (n *Node) ExpandOne(move Move) *Node {
 	state := n.State().Clone().Play(move)
 	moves := state.Moves()
 
-	n.Lock()
-	ε := n.ε // may be increased by a concurrent Downselect
-	n.Unlock()
-
-	node := NewNode(n, move, state, moves, ε, n.c, n.w)
+	node := NewNode(n, move, state, moves, n.ε, n.c, n.w)
 
 	n.Lock()
 	{
