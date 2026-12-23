@@ -23,11 +23,19 @@ func metaCycle(duration time.Duration) time.Duration {
 	}
 }
 
+// Restarts is the number of searches MetaSearch splits the thinking time into.
+// When zero, the length of a search depends on the thinking time.
+var Restarts = 0
+
 // MetaSearch splits allowed thinking time into time slots. A new search is launched
 // for each time slot (cycle) and the best result is returned.
 func MetaSearch(root *Node, policies []GamePolicy, duration time.Duration) Decision {
 	var best Decision
 	cycle := metaCycle(duration)
+	if Restarts > 0 {
+		cycle = duration / time.Duration(Restarts)
+		duration = cycle * time.Duration(Restarts) // no short extra run
+	}
 
 	if first := duration % cycle; first != 0 {
 		best = ConcurrentSearch(root, policies, first)

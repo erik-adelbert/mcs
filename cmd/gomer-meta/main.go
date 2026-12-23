@@ -36,6 +36,7 @@ var (
 	input       = flag.String("f", "", "problem file")
 	duration    = flag.String("t", "", "timeout")
 	nodes       = flag.Int("nodes", mcs.MaxNodes, "maximum size of the search tree")
+	restarts    = flag.Int("restarts", mcs.Restarts, "number of searches, 0 to choose from the timeout")
 	interactive = flag.Bool("i", false, "launch an inspection console at the end of the search")
 	profiling   = flag.Bool("pprof", false, "launch a live profiling web service on port 6060")
 )
@@ -81,6 +82,7 @@ func main() {
 		}
 
 		mcs.MaxNodes = *nodes
+		mcs.Restarts = *restarts
 		root := mcs.NewRoot(gs, ε, C, W)
 
 		start := time.Now()
