@@ -262,8 +262,8 @@ func (n *Node) Downselect() *Node {
 				status := node.status
 				node.Unlock()
 				if status == idle {
-					// Resetting node's value is expected to exclude it from next selection.
-					// Eventually, the value will be set again by an updater.
+					// Mark the node we descend through: until an update recomputes its value,
+					// other walkers selecting by value rank it last and spread to other branches.
 					n.value = math.Inf(-1)
 					goto undersampling
 				}
