@@ -195,9 +195,9 @@ func NewNode(up *Node, edge Move, state GameState, hand MoveSet, ε, c, w float6
 		ε: ε,
 		c: c,
 		w: w,
-	}
 
-	node.spinlock = newSpinlock()
+		spinlock: newSpinlock(),
+	}
 
 	return &node
 }

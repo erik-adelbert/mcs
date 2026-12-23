@@ -100,7 +100,7 @@ func TestBoard_String(t *testing.T) {
 func TestBoard_Tiles(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 
-	for n := 0; n < 1000; n++ {
+	for n := range 1000 {
 		board := randomBoard(rng)
 
 		got, want := canonical(board.Tiles()), canonical(floodFill(board))
@@ -114,7 +114,7 @@ func TestBoard_Tiles(t *testing.T) {
 func TestBoard_RemoveGravity(t *testing.T) {
 	rng := rand.New(rand.NewSource(2))
 
-	for n := 0; n < 1000; n++ {
+	for n := range 1000 {
 		board := randomBoard(rng)
 
 		for tiles := board.Tiles(); len(tiles) > 0; tiles = board.Tiles() {
@@ -183,8 +183,8 @@ func floodFill(b Board) Tiles {
 	seen := make(map[block]bool)
 
 	h, w := b.Dims()
-	for r := 0; r < h; r++ {
-		for c := 0; c < w; c++ {
+	for r := range h {
+		for c := range w {
 			if b[r][c] == NoColor || seen[block{r, c}] {
 				continue
 			}
@@ -219,7 +219,7 @@ func naiveRemove(b Board, tile Tile) [][]Color {
 
 	var columns [][]Color // bottom up
 	height := 0
-	for c := 0; c < w; c++ {
+	for c := range w {
 		var column []Color
 		for r := h - 1; r >= 0; r-- {
 			if b[r][c] != NoColor && !removed[block{r, c}] {

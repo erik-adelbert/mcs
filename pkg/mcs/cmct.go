@@ -67,7 +67,7 @@ func ConcurrentSearch(root *Node, policies []GamePolicy, duration time.Duration)
 		var wg sync.WaitGroup
 
 		wg.Add(count)
-		for i := 0; i < count; i++ {
+		for range count {
 			go func() {
 				walker(done, tree, positions)
 				wg.Done()
@@ -85,7 +85,7 @@ func ConcurrentSearch(root *Node, policies []GamePolicy, duration time.Duration)
 		var wg sync.WaitGroup
 
 		wg.Add(count)
-		for i := 0; i < count; i++ {
+		for range count {
 			go func() {
 				sampler(done, policies, positions, outcomes)
 				wg.Done()
@@ -99,7 +99,7 @@ func ConcurrentSearch(root *Node, policies []GamePolicy, duration time.Duration)
 	}
 
 	update := func(count int) {
-		for i := 0; i < count; i++ {
+		for range count {
 			go func() {
 				updater(done, outcomes)
 			}()

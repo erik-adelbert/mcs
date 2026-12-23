@@ -38,7 +38,7 @@ func TestState_Score(t *testing.T) {
 func TestState_Sample(t *testing.T) {
 	board := NewSameBoard(15, 15)
 
-	for n := 0; n < 100; n++ {
+	for n := range 100 {
 		board := board.Clone()
 		board.Randomize(chaingame.Red, chaingame.Green, chaingame.Blue)
 

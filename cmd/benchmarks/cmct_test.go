@@ -161,7 +161,7 @@ func load(name string) mcs.GameState {
 	h, w := atoi(fields[0]), atoi(fields[1])
 
 	board := make([]string, 0, h)
-	for i := 0; i < h; i++ {
+	for range h {
 		board = append(board, readln(reader))
 	}
 

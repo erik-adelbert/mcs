@@ -131,7 +131,7 @@ func (c cmd) Chdir(path string) error {
 		path = path[1:]
 	}
 
-	for _, x := range strings.Split(path, "/") {
+	for x := range strings.SplitSeq(path, "/") {
 
 		switch x {
 		case ".":
