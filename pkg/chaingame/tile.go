@@ -177,10 +177,11 @@ func (t taggedTiles) List(b Board) Tiles {
 }
 
 // Board tiling is done efficiently in a Hoshen–Kopelman manner:
-// 1) The board is copied into a larger buffer that supports labeling
-//    while simplifying corners and borders handling.
-// 2) a) tags are flooded from north and west and b) conflicting ones are unified into sets.
-// 3) Tiles of tag sets are merged.
+//  1. The board is copied into a larger buffer that supports labeling
+//     while simplifying corners and borders handling.
+//  2. a) tags are flooded from north and west and b) conflicting ones are unified into sets.
+//  3. Tiles of tag sets are merged.
+//
 // see:
 // https://en.wikipedia.org/wiki/Hoshen%E2%80%93Kopelman_algorithm
 func (t taggedTiles) build(b Board) {

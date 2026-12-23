@@ -49,9 +49,9 @@ func (cb ClickBoard) Load(buf []string) {
 }
 
 // Randomize the ClickBoard  with n colors :
-//  - repeating a color modifies the distribution accordingly.
-//  - passing 'AllColors' adds one of every color to the list.
-//  - a one color list produces a board filled with a unique tile.
+//   - repeating a color modifies the distribution accordingly.
+//   - passing 'AllColors' adds one of every color to the list.
+//   - a one color list produces a board filled with a unique tile.
 //
 // c.Randomize(AllColors, Red, Indigo)
 func (cb ClickBoard) Randomize(list ...chaingame.Color) {

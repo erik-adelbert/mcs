@@ -32,7 +32,7 @@ func NoTaboo(board ClickBoard) (chaingame.Color, Mode) {
 func TabooColor(board ClickBoard) (chaingame.Color, Mode) {
 
 	taboo, max := chaingame.NoColor, 0.0
-	for c, n := range board.Histogram() {
+	for c, n := range board.Histogram {
 		if n > max {
 			taboo, max = c, n
 		}

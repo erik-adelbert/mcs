@@ -122,9 +122,9 @@ func (b Board) Load(buf []string) {
 }
 
 // Randomize a board with n colors :
-//  - repeating a color modifies the distribution accordingly.
-//  - listing 'AllColors' adds one of every color to the list.
-//  - a one color list produces a board filled with a unique tile.
+//   - repeating a color modifies the distribution accordingly.
+//   - listing 'AllColors' adds one of every color to the list.
+//   - a one color list produces a board filled with a unique tile.
 func (b Board) Randomize(list ...Color) {
 	//rand.Seed(time.Now().UnixNano())
 	colors := make([]Color, 0, AllColors)
@@ -169,9 +169,10 @@ func shrink(b Board) Board {
 
 // Remove a tile from the board.
 // The resulting board is built in three phases:
-//	1) board blocks composing the tile are marked deleted;
-//	2) a transposed matrix is built with no deleted block nor empty column;
-//	3) this matrix is transposed back with no empty rows.
+//  1. board blocks composing the tile are marked deleted;
+//  2. a transposed matrix is built with no deleted block nor empty column;
+//  3. this matrix is transposed back with no empty rows.
+//
 // This emulates perfectly the physics of clickomania.
 // Memory allocations are waste free.
 func (b Board) Remove(t Tile) Board {
