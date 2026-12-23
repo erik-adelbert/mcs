@@ -4,36 +4,69 @@
 
 package chaingame
 
-// A Tiler labels the tiles of boards in a Hoshen–Kopelman manner, like
-// Board.ColorTiles does, but it reuses its buffers from one board to the next.
-// It suits the inner loop of playouts. The zero value is ready to use. A Tiler
-// must not be shared between goroutines.
+import (
+	"math/bits"
+	"math/rand"
+)
+
+// A Tiler picks tiles from boards, labeling them in a Hoshen–Kopelman manner
+// like Board.ColorTiles does. It only labels the tiles of the color to be
+// played and reuses its buffers from one board to the next, which suits the
+// inner loop of playouts. The zero value is ready to use. A Tiler must not be
+// shared between goroutines.
 type Tiler struct {
-	labels []int // label of each cell, 0 when empty
+	labels []int // label of each cell, 0 when not of the labeled color
 	parent []int // union-find forest of the labels
 	size   []int // number of blocks of each tile
 	end    []int // where the next block of each tile goes
 
 	blocks []block // storage of all the tiles
-	colors [AllColors]Tiles
+	tiles  Tiles
 }
 
-// ColorTiles lists the tiles of a board grouped by colors. The tiles are only
-// valid until the next call.
-func (t *Tiler) ColorTiles(b Board) ColorTiles {
-	if b.Len() == 0 {
+// RandomTile chooses a color among those which can be played, avoiding the
+// taboo one if possible, then one of its tiles. Both choices are uniform. It
+// returns nil when there is no move left. The tile is only valid until the next
+// call.
+func (t *Tiler) RandomTile(b Board, taboo Color) Tile {
+	colors := playable(b)
+	if others := colors &^ (1 << taboo); others != 0 {
+		colors = others
+	}
+	if colors == 0 {
 		return nil
 	}
-	t.grow(b.Len())
-	t.collect(b, t.label(b))
 
-	tiles := make(ColorTiles, int(AllColors))
-	for color, group := range t.colors {
-		if len(group) > 0 {
-			tiles[Color(color)] = group
+	for range rand.Intn(bits.OnesCount(colors)) {
+		colors &= colors - 1 // drop the lowest color
+	}
+	tiles := t.colorTiles(b, Color(bits.TrailingZeros(colors)))
+
+	return tiles[rand.Intn(len(tiles))]
+}
+
+// playable returns the set of the colors which have a tile of at least two
+// blocks, one bit per color.
+func playable(b Board) (colors uint) {
+	for r, row := range b {
+		for c, color := range row {
+			if color == NoColor {
+				continue
+			}
+			if (c > 0 && row[c-1] == color) || (r > 0 && b[r-1][c] == color) {
+				colors |= 1 << color
+			}
 		}
 	}
-	return tiles
+	return
+}
+
+// colorTiles lists the tiles of a color.
+func (t *Tiler) colorTiles(b Board, color Color) Tiles {
+	t.grow(b.Len())
+	t.collect(b, t.label(b, color))
+
+	return t.tiles
 }
 
 func (t *Tiler) grow(n int) {
@@ -47,16 +80,16 @@ func (t *Tiler) grow(n int) {
 	t.blocks = make([]block, n)
 }
 
-// label flags every block of the board with a label and returns the number of
+// label flags every block of a color with a label and returns the number of
 // labels used.
-func (t *Tiler) label(b Board) (labels int) {
+func (t *Tiler) label(b Board, color Color) (labels int) {
 	h, w := b.Dims()
 
 	for r := range h {
 		for c := range w {
-			i, color := r*w+c, b[r][c]
+			i := r*w + c
 
-			if color == NoColor {
+			if b[r][c] != color {
 				t.labels[i] = 0
 				continue
 			}
@@ -93,8 +126,8 @@ func (t *Tiler) find(x int) int {
 	return x
 }
 
-// collect stores the blocks of each tile contiguously, then groups by color the
-// tiles of at least two blocks.
+// collect stores the blocks of each tile contiguously, then lists the tiles of
+// at least two blocks.
 func (t *Tiler) collect(b Board, labels int) {
 	h, w := b.Dims()
 	cells := t.labels[:h*w]
@@ -120,15 +153,10 @@ func (t *Tiler) collect(b Board, labels int) {
 		}
 	}
 
-	for color := range t.colors {
-		t.colors[color] = t.colors[color][:0]
-	}
-
+	t.tiles = t.tiles[:0]
 	for label := 1; label <= labels; label++ {
 		if size, end := t.size[label], t.end[label]; size > 1 {
-			tile := Tile(t.blocks[end-size : end : end])
-			color := b[tile[0].r][tile[0].c]
-			t.colors[color] = append(t.colors[color], tile)
+			t.tiles = append(t.tiles, Tile(t.blocks[end-size:end:end]))
 		}
 	}
 }

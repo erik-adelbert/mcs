@@ -123,8 +123,6 @@ func (sg State) Sample(done <-chan struct{}, policy ColorPolicy) (float64, Seque
 func (sg State) SampleWith(tiler *chaingame.Tiler, done <-chan struct{}, policy ColorPolicy) (float64, Sequence) {
 
 	board := SameBoard(sg)
-	tiles := tiler.ColorTiles(board.Board)
-
 	taboo := chaingame.NoColor
 	if c, mode := policy(board); mode == PerSampling {
 		taboo = c
@@ -133,7 +131,7 @@ func (sg State) SampleWith(tiler *chaingame.Tiler, done <-chan struct{}, policy 
 	var seq Sequence
 	var score float64
 
-	for len(tiles) > 0 {
+	for {
 		select {
 		case <-done:
 			return score, seq
@@ -141,21 +139,21 @@ func (sg State) SampleWith(tiler *chaingame.Tiler, done <-chan struct{}, policy 
 			if c, mode := policy(board); mode == PerMove {
 				taboo = c
 			}
-			tile := tiles.RandomTile(taboo)
+			tile := tiler.RandomTile(board.Board, taboo)
+			if tile == nil {
+				score += State(board).Score()
+				return score, seq
+			}
 
 			// The tile belongs to the tiler: the move needs its own copy.
 			move := Move(slices.Clone(tile))
 
 			board = board.Remove(tile)
-			tiles = tiler.ColorTiles(board.Board)
 
 			seq = seq.Enqueue(move)
 			score += move.Score()
 		}
 	}
-	score += State(board).Score()
-
-	return score, seq
 }
 
 // Score returns a statically computed score of the calling state, as if the
