@@ -9,7 +9,6 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"math/rand"
 	"net/http"
 	_ "net/http/pprof"
 	"os"
@@ -57,8 +56,6 @@ func main() {
 	}
 
 	writer := bufio.NewWriterSize(os.Stdout, 1*KB)
-
-	rand.Seed(time.Now().UnixNano())
 
 	var timeout = defaultTimeout
 	if len(*duration) > 0 {

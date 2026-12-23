@@ -67,7 +67,7 @@ func ConcurrentSearch(root *Node, policies []GamePolicy, duration time.Duration)
 		var wg sync.WaitGroup
 
 		wg.Add(count)
-		for i := 0; i < count; i++ {
+		for range count {
 			go func() {
 				walker(done, tree, positions)
 				wg.Done()
@@ -85,7 +85,7 @@ func ConcurrentSearch(root *Node, policies []GamePolicy, duration time.Duration)
 		var wg sync.WaitGroup
 
 		wg.Add(count)
-		for i := 0; i < count; i++ {
+		for range count {
 			go func() {
 				sampler(done, policies, positions, outcomes)
 				wg.Done()
@@ -99,7 +99,7 @@ func ConcurrentSearch(root *Node, policies []GamePolicy, duration time.Duration)
 	}
 
 	update := func(count int) {
-		for i := 0; i < count; i++ {
+		for range count {
 			go func() {
 				updater(done, outcomes)
 			}()
@@ -158,11 +158,14 @@ func sampler(done <-chan struct{}, policies []GamePolicy, position <-chan job, o
 
 		sampled := decision.Join(state.Sample(done, policies[0]))
 
+		// Set the status before handing over the node: once sent, it belongs
+		// to an updater which sets it back to idle.
+		node.SetStatus(simulated)
+
 		select {
 		case <-done:
 			return
 		case outcome <- job{node, sampled}:
-			node.SetStatus(simulated)
 		}
 	}
 }

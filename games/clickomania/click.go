@@ -5,6 +5,7 @@
 package clickgame
 
 import (
+	"maps"
 	"strings"
 
 	"mcs/pkg/chaingame"
@@ -30,9 +31,7 @@ func NewClickBoard(h, w int) ClickBoard {
 // Clone returns an independent copy of a board.
 func (cb ClickBoard) Clone() ClickBoard {
 	histo := make(chaingame.Histogram, int(chaingame.AllColors))
-	for k, v := range cb.Histogram {
-		histo[k] = v
-	}
+	maps.Copy(histo, cb.Histogram)
 
 	board := cb.Board.Clone()
 
@@ -43,9 +42,7 @@ func (cb ClickBoard) Clone() ClickBoard {
 func (cb ClickBoard) Load(buf []string) {
 	cb.Board.Load(buf)
 
-	for k, v := range cb.Board.Histogram() {
-		cb.Histogram[k] = v
-	}
+	maps.Copy(cb.Histogram, cb.Board.Histogram())
 }
 
 // Randomize the ClickBoard  with n colors :
@@ -57,9 +54,7 @@ func (cb ClickBoard) Load(buf []string) {
 func (cb ClickBoard) Randomize(list ...chaingame.Color) {
 	cb.Board.Randomize(list...)
 
-	for k, v := range cb.Board.Histogram() {
-		cb.Histogram[k] = v
-	}
+	maps.Copy(cb.Histogram, cb.Board.Histogram())
 }
 
 // Remove a tile from the board. The resulting histogram is built in Θ(m)

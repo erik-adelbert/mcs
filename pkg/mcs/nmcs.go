@@ -64,7 +64,7 @@ func recursiveSearch(root *Node, policies []GamePolicy, duration time.Duration) 
 		_ = best
 
 		if level == 0 { // best playout with memoization
-			for i := 0; i < 10; i++ {
+			for range 10 {
 				for _, move := range node.Hand().List() {
 					start := node.State().Clone().Play(move)
 					simulated := start.Sample(done, policies[0])

@@ -12,7 +12,6 @@ import (
 	"bufio"
 	"fmt"
 	"log"
-	"math/rand"
 	"mcs/bencher"
 	"mcs/games/samegame"
 	"mcs/pkg/mcs"
@@ -161,11 +160,9 @@ func load(name string) mcs.GameState {
 	h, w := atoi(fields[0]), atoi(fields[1])
 
 	board := make([]string, 0, h)
-	for i := 0; i < h; i++ {
+	for range h {
 		board = append(board, readln(reader))
 	}
-
-	rand.Seed(time.Now().UnixNano())
 
 	b := samegame.NewSameBoard(h, w)
 	b.Load(board)

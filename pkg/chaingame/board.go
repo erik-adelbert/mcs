@@ -126,7 +126,6 @@ func (b Board) Load(buf []string) {
 //   - listing 'AllColors' adds one of every color to the list.
 //   - a one color list produces a board filled with a unique tile.
 func (b Board) Randomize(list ...Color) {
-	//rand.Seed(time.Now().UnixNano())
 	colors := make([]Color, 0, AllColors)
 
 	for _, color := range list {

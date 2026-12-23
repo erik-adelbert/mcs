@@ -5,6 +5,7 @@
 package samegame
 
 import (
+	"maps"
 	"strings"
 
 	"mcs/pkg/chaingame"
@@ -30,9 +31,7 @@ func NewSameBoard(h, w int) SameBoard {
 // Clone returns an independent copy of a board.
 func (sb SameBoard) Clone() SameBoard {
 	histo := make(chaingame.Histogram, int(chaingame.AllColors))
-	for k, v := range sb.Histogram {
-		histo[k] = v
-	}
+	maps.Copy(histo, sb.Histogram)
 
 	board := sb.Board.Clone()
 
@@ -43,9 +42,7 @@ func (sb SameBoard) Clone() SameBoard {
 func (sb SameBoard) Load(buf []string) {
 	sb.Board.Load(buf)
 
-	for k, v := range sb.Board.Histogram() {
-		sb.Histogram[k] = v
-	}
+	maps.Copy(sb.Histogram, sb.Board.Histogram())
 }
 
 // Randomize the SameBoard  with n colors :
@@ -57,9 +54,7 @@ func (sb SameBoard) Load(buf []string) {
 func (sb SameBoard) Randomize(list ...chaingame.Color) {
 	sb.Board.Randomize(list...)
 
-	for k, v := range sb.Board.Histogram() {
-		sb.Histogram[k] = v
-	}
+	maps.Copy(sb.Histogram, sb.Board.Histogram())
 }
 
 // Remove a tile from the board. The resulting histogram is built in Θ(m)
