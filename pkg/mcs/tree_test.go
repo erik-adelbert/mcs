@@ -1,6 +1,7 @@
 package mcs
 
 import (
+	"math"
 	"testing"
 
 	"mcs/games/samegame"
@@ -143,6 +144,53 @@ func TestMCNode_Full(t *testing.T) {
 
 	if !root.canDescend() {
 		t.Errorf("selection should go on below a node of a full tree")
+	}
+}
+
+// Selection takes the idle child of highest value, or any idle child when it
+// isn't greedy.
+func TestMCNode_pickIdle(t *testing.T) {
+	child := func(value float64, status NodeStatus) *Node {
+		return &Node{spinlock: newSpinlock(), value: value, status: status}
+	}
+	low, high, busy := child(math.Inf(-1), idle), child(10, idle), child(20, walked)
+	tie := child(10, idle)
+	n := &Node{down: []*Node{low, high, busy, tie}}
+
+	count := func(greedy bool) map[*Node]int {
+		got := make(map[*Node]int)
+		for range 3000 {
+			got[n.pickIdle(greedy)]++
+		}
+		return got
+	}
+
+	if got := count(true); len(got) != 2 || got[high] < 1300 || got[tie] < 1300 {
+		t.Errorf("greedy: wanted the two best idle children evenly, got %v", got)
+	}
+	if got := count(false); len(got) != 3 || got[low] < 850 || got[high] < 850 || got[tie] < 850 {
+		t.Errorf("random: wanted the three idle children evenly, got %v", got)
+	}
+
+	n.down = []*Node{low}
+	if got := n.pickIdle(true); got != low {
+		t.Errorf("a lone idle child should be picked whatever its value, got %p", got)
+	}
+	n.down = []*Node{busy}
+	if got := n.pickIdle(true); got != nil {
+		t.Errorf("every child is busy, got %p", got)
+	}
+}
+
+// BenchmarkDownselect selects among the children of a node of average width.
+func BenchmarkDownselect(b *testing.B) {
+	n := &Node{spinlock: newSpinlock(), visits: 1, ε: 0.03}
+	for i := range 44 {
+		n.down = append(n.down, &Node{spinlock: newSpinlock(), value: float64(i * 37 % 44)})
+	}
+
+	for b.Loop() {
+		n.Downselect()
 	}
 }
 

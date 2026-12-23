@@ -270,25 +270,13 @@ func (n *Node) Downselect() *Node {
 			// p = (1 - 1/math.Log(10+(n.visits/200))) / 2
 		}
 
-		if rand.Float64() > p { // selection by value
-			by(value).sortDescending(n.down)
-		} else { // ε-greedy
-			swap := func(i, j int) { n.down[i], n.down[j] = n.down[j], n.down[i] }
-			rand.Shuffle(len(n.down), swap)
-		}
+		greedy := rand.Float64() > p // selection by value, otherwise ε-greedy
 
-		// look for an idle node
-		for _, node = range n.down {
-			if node.GetLock() {
-				status := node.status
-				node.Unlock()
-				if status == idle {
-					// Mark the node we descend through: until an update recomputes its value,
-					// other walkers selecting by value rank it last and spread to other branches.
-					n.value = math.Inf(-1)
-					goto undersampling
-				}
-			}
+		if node = n.pickIdle(greedy); node != nil {
+			// Mark the node we descend through: until an update recomputes its value,
+			// other walkers selecting by value rank it last and spread to other branches.
+			n.value = math.Inf(-1)
+			goto undersampling
 		}
 		// oversampling: every child is busy, pick one at random.
 		// - feels like a prover stage could be plugged-in here.
@@ -303,6 +291,38 @@ func (n *Node) Downselect() *Node {
 	//log.Printf("downselect: %p\n", node)
 
 	return node
+}
+
+// pickIdle returns an idle child of the calling node, the one of highest value
+// when greedy and any of them otherwise. Ties are broken at random. It returns
+// nil when every child is busy. The calling node must be locked.
+func (n *Node) pickIdle(greedy bool) (picked *Node) {
+	best, ties := math.Inf(-1), 0
+
+	for _, child := range n.down {
+		if !child.GetLock() {
+			continue
+		}
+		status, value := child.status, child.value
+		child.Unlock()
+
+		if status != idle {
+			continue
+		}
+		if !greedy {
+			value = 0 // all the same
+		}
+
+		switch {
+		case picked == nil || value > best:
+			picked, best, ties = child, value, 1
+		case value == best:
+			if ties++; rand.Intn(ties) == 0 {
+				picked = child
+			}
+		}
+	}
+	return
 }
 
 // Edge returns the move which leads to the calling node.
