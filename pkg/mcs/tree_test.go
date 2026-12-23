@@ -1,6 +1,10 @@
 package mcs
 
-import "testing"
+import (
+	"testing"
+
+	"mcs/games/samegame"
+)
 
 func TestNewMCNode(t *testing.T) {
 
@@ -78,8 +82,40 @@ func TestMCNode_Unlock(t *testing.T) {
 
 }
 
+// The best decision is recorded even when every score is negative.
 func TestMCNode_UpdateTree(t *testing.T) {
+	board := samegame.NewSameBoard(2, 4)
+	board.Load([]string{"RRGB", "BGBG"})
 
+	root := NewRoot(GameState(board), 0, 0, 0)
+	moves := MoveSequence{}.Enqueue(root.Hand().List()[0])
+
+	for _, step := range []struct{ score, best float64 }{
+		{-16, -16}, // first decision
+		{-25, -16}, // worse
+		{-4, -4},   // better
+	} {
+		root.UpdateTree(Decision{moves: moves, score: step.score})
+
+		if best := root.Best(); best.Score() != step.best || best.Moves().Len() != 1 {
+			t.Fatalf("after %g: wanted 1 move scoring %g, got %d scoring %g",
+				step.score, step.best, best.Moves().Len(), best.Score())
+		}
+	}
+}
+
+// A finished game has no move left to expand, however often it is visited.
+func TestMCNode_Grow(t *testing.T) {
+	board := samegame.NewSameBoard(2, 4)
+	board.Load([]string{"RRGB", "BGBG"})
+
+	root := GrowTree(NewRoot(GameState(board), 0, 0, 0))
+	finished := root.Down()[0]
+	finished.visits = VisitThreshold + 1
+
+	if child := finished.grow(); child != nil || len(finished.Down()) != 0 {
+		t.Errorf("a finished game was expanded")
+	}
 }
 
 func TestMCNode_Value(t *testing.T) {

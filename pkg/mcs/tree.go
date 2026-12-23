@@ -344,6 +344,22 @@ func (n *Node) ExpandAll(value float64) {
 	n.Unlock()
 }
 
+// grow expands one of the untried moves of a node which has been visited often
+// enough. It returns nil when there is nothing to expand, as in a finished game.
+func (n *Node) grow() *Node {
+	if n.IsTerminal() || n.Visits() <= VisitThreshold {
+		return nil
+	}
+
+	// The hand may be empty: the game is over, or another walker drew the last move.
+	move := n.RandomNewEdge()
+	if move.Len() == 0 {
+		return nil
+	}
+
+	return n.ExpandOne(move)
+}
+
 // Hand lists all the legal moves for the calling node.
 func (n *Node) Hand() MoveSet {
 	n.Lock()
@@ -592,7 +608,8 @@ func (n *Node) UpdateTree(decision Decision) {
 			n.variance = n.variance + (score-old)*(score-cur)
 			n.mean = cur
 
-			if score > n.best.Score() {
+			// Scores can be negative: the first decision is recorded whatever it is.
+			if n.best.Moves().Len() == 0 || score > n.best.Score() {
 				n.best = decision
 			}
 		}

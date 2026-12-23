@@ -42,8 +42,6 @@ func ConfidentSearch(root *Node, policies []GamePolicy, duration time.Duration) 
 				return tree.Best()
 			}
 
-			const VisitThreshold = 8
-
 			var score float64
 			var moves MoveSequence
 
@@ -58,8 +56,8 @@ func ConfidentSearch(root *Node, policies []GamePolicy, duration time.Duration) 
 				score += move.Score()
 			}
 
-			if !node.IsTerminal() && node.Visits() > VisitThreshold {
-				node = node.ExpandOne(node.RandomNewEdge())
+			if child := node.grow(); child != nil {
+				node = child
 
 				move := node.Edge()
 				moves = moves.Enqueue(move)

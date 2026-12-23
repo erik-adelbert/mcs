@@ -210,8 +210,8 @@ func walker(done <-chan struct{}, root *Node, position chan<- job) {
 			score += move.Score()
 		}
 
-		if !node.IsTerminal() && node.Visits() > VisitThreshold {
-			node = node.ExpandOne(node.RandomNewEdge())
+		if child := node.grow(); child != nil {
+			node = child
 
 			//log.Printf("walker: expanded %v node %p\n", node.Status(), node)
 
