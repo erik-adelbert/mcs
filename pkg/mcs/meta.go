@@ -31,7 +31,7 @@ func MetaSearch(root *Node, policies []GamePolicy, duration time.Duration) Decis
 
 	if first := duration % cycle; first != 0 {
 		best = ConcurrentSearch(root, policies, first)
-		log.Printf("[meta] first (%v) : %g\n", cycle.Seconds(), best.Score())
+		log.Printf("[meta] first (%v) : %g\n", first, best.Score())
 	}
 
 	cycles := duration / cycle
