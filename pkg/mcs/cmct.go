@@ -158,11 +158,14 @@ func sampler(done <-chan struct{}, policies []GamePolicy, position <-chan job, o
 
 		sampled := decision.Join(state.Sample(done, policies[0]))
 
+		// Set the status before handing over the node: once sent, it belongs
+		// to an updater which sets it back to idle.
+		node.SetStatus(simulated)
+
 		select {
 		case <-done:
 			return
 		case outcome <- job{node, sampled}:
-			node.SetStatus(simulated)
 		}
 	}
 }
