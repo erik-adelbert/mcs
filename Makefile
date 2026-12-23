@@ -3,10 +3,10 @@
 SHELL := /bin/bash
 
 check :
-	cd cmd/gomer-uct; go run ./main.go -f $$GOPATH/src/mcs/assets/www.js-games.de/problem01.txt
+	go run ./cmd/gomer-uct -f assets/www.js-games.de/problem01.txt
 
 bench :
-	cd cmd/benchmarks; go test -v -timeout 0
+	go test -tags benchmark -v -timeout 0 ./cmd/benchmarks
 
 clean :
-	cd cmd/benchmarks; rm *log
+	rm -f cmd/benchmarks/*.log

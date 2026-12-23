@@ -1,27 +1,23 @@
 # mcs
 mcs is a Golang package implementing CMCT, a Concurrent Monte-Carlo Search for Trees akin to a concurrent UCT.
 
-```bash 
-$ cd go/src
+```bash
 $ git clone https://github.com/erik-adelbert/mcs.git
-$ cd mcs/cmd/gomer-uct/
-$ go run ./main.go -i -f ../../assets/www.js-game.de/problem01.txt
+$ cd mcs
+$ go run ./cmd/gomer-uct -i -f assets/www.js-games.de/problem01.txt
 ```
 
-Benchmark is available but will take at least 20\*50mn to complete and generate a lot of log files:
+Use `-t` to set the search duration, for instance `-t 30s`.
 
-```bash 
-$ cd go/src
-$ git clone https://github.com/erik-adelbert/mcs.git
-$ cd mcs/cmd/benchmarks/
-$ go test -timeout 0
+Benchmark is available but will take at least 20\*40mn to complete and generate a lot of log files:
+
+```bash
+$ go test -tags benchmark -timeout 0 ./cmd/benchmarks
 ```
 
 There's also a Makefile:
 
-```bash 
-$ cd go/src
-$ git clone https://github.com/erik-adelbert/mcs.git
+```bash
 $ make check
 $ make bench
 ```
