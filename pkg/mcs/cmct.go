@@ -14,8 +14,7 @@ import (
 	"mcs/pkg/chaingame"
 )
 
-// The minimum number of walkers is 2 while there are always as many updaters and
-// twice more samplers.
+// The minimum number of walkers is 2 while there are always as many updaters.
 func numGoRoutines() int {
 	switch n := runtime.NumCPU() / 8; n {
 	case 0:
@@ -27,7 +26,10 @@ func numGoRoutines() int {
 
 var walkers = numGoRoutines()
 var updaters = walkers
-var samplers = 2 * walkers // samplers are the slowest
+
+// Samplers are by far the slowest: there's one per CPU, and never less than twice
+// the number of walkers. They spend most of the search on playouts.
+var samplers = max(2*walkers, runtime.NumCPU())
 
 // Jobs convey nodes and best moves between mcts steps (ie. walkers, samplers and updaters).
 type job struct {
@@ -118,7 +120,7 @@ func ConcurrentSearch(root *Node, policies []GamePolicy, duration time.Duration)
 	return tree.Best()
 }
 
-// A sampler is the slowest performer of the asynchronous pipeline. This is why there are twice
+// A sampler is the slowest performer of the asynchronous pipeline. This is why there are many
 // more samplers than other kinds of goroutine: the assumption is that loading up the pipeline
 // with simulation will eventually reduce dead time in walkers and updaters.
 func sampler(done <-chan struct{}, policies []GamePolicy, position <-chan job, outcome chan<- job) {
