@@ -4,7 +4,10 @@
 
 package mcs
 
-import "mcs/games/samegame"
+import (
+	"mcs/games/samegame"
+	"mcs/pkg/chaingame"
+)
 
 // (╯°□°）╯︵ ┻━┻ poor mans's generic:
 
@@ -32,6 +35,13 @@ func (g GameState) Play(m Move) GameState {
 // embeds randomness.
 func (g GameState) Sample(done <-chan struct{}, policy GamePolicy) Decision {
 	score, moves := samegame.State(g).Sample(done, samegame.ColorPolicy(policy))
+
+	return Decision{moves: MoveSequence(moves), score: score}
+}
+
+// sampleWith is Sample reusing the buffers of tiler.
+func (g GameState) sampleWith(tiler *chaingame.Tiler, done <-chan struct{}, policy GamePolicy) Decision {
+	score, moves := samegame.State(g).SampleWith(tiler, done, samegame.ColorPolicy(policy))
 
 	return Decision{moves: MoveSequence(moves), score: score}
 }

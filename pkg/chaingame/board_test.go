@@ -185,16 +185,20 @@ func floodFill(b Board) Tiles {
 	h, w := b.Dims()
 	for r := range h {
 		for c := range w {
-			if b[r][c] == NoColor || seen[block{r, c}] {
+			if b[r][c] == NoColor || seen[newBlock(r, c)] {
 				continue
 			}
 
-			seen[block{r, c}] = true
-			tile := Tile{block{r, c}}
+			seen[newBlock(r, c)] = true
+			tile := Tile{newBlock(r, c)}
 			for i := 0; i < len(tile); i++ {
 				x := tile[i]
-				for _, y := range []block{{x.r - 1, x.c}, {x.r + 1, x.c}, {x.r, x.c - 1}, {x.r, x.c + 1}} {
-					if y.r >= 0 && y.r < h && y.c >= 0 && y.c < w && !seen[y] && b[y.r][y.c] == b[r][c] {
+				i, j := x.Row(), x.Column()
+				for _, next := range [][2]int{{i - 1, j}, {i + 1, j}, {i, j - 1}, {i, j + 1}} {
+					if next[0] < 0 || next[0] >= h || next[1] < 0 || next[1] >= w {
+						continue
+					}
+					if y := newBlock(next[0], next[1]); !seen[y] && b[y.r][y.c] == b[r][c] {
 						seen[y] = true
 						tile = append(tile, y)
 					}
@@ -222,7 +226,7 @@ func naiveRemove(b Board, tile Tile) [][]Color {
 	for c := range w {
 		var column []Color
 		for r := h - 1; r >= 0; r-- {
-			if b[r][c] != NoColor && !removed[block{r, c}] {
+			if b[r][c] != NoColor && !removed[newBlock(r, c)] {
 				column = append(column, b[r][c])
 			}
 		}

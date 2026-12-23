@@ -8,6 +8,8 @@ package mcs
 
 import (
 	"time"
+
+	"mcs/pkg/chaingame"
 )
 
 // ConfidentSearch implements a classical UCT as specified in [2006 Kocsis, Szepesvári]
@@ -28,6 +30,8 @@ func ConfidentSearch(root *Node, policies []GamePolicy, duration time.Duration) 
 		time.Sleep(duration)
 		close(timeout)
 	}()
+
+	var tiler chaingame.Tiler // scratch buffers reused by every playout
 
 	for {
 		select {
@@ -66,7 +70,7 @@ func ConfidentSearch(root *Node, policies []GamePolicy, duration time.Duration) 
 			}
 
 			clone := node.State().Clone()
-			sampled := clone.Sample(done, policies[0])
+			sampled := clone.sampleWith(&tiler, done, policies[0])
 
 			sampled.moves = moves.Join(sampled.moves)
 			sampled.score += score

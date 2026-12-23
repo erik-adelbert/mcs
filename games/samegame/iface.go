@@ -5,6 +5,8 @@
 package samegame
 
 import (
+	"slices"
+
 	"mcs/pkg/chaingame"
 )
 
@@ -113,9 +115,15 @@ func (sg State) Play(m Move) State {
 // Sample simulates a game to its end by applying a move selection policy. The policy usually
 // embeds randomness.
 func (sg State) Sample(done <-chan struct{}, policy ColorPolicy) (float64, Sequence) {
+	return sg.SampleWith(new(chaingame.Tiler), done, policy)
+}
+
+// SampleWith is Sample using the buffers of tiler. A goroutine which samples
+// repeatedly saves most allocations by reusing the same tiler.
+func (sg State) SampleWith(tiler *chaingame.Tiler, done <-chan struct{}, policy ColorPolicy) (float64, Sequence) {
 
 	board := SameBoard(sg)
-	tiles := board.ColorTiles()
+	tiles := tiler.ColorTiles(board.Board)
 
 	taboo := chaingame.NoColor
 	if c, mode := policy(board); mode == PerSampling {
@@ -135,10 +143,12 @@ func (sg State) Sample(done <-chan struct{}, policy ColorPolicy) (float64, Seque
 			}
 			tile := tiles.RandomTile(taboo)
 
-			board = board.Remove(tile)
-			tiles = board.ColorTiles()
+			// The tile belongs to the tiler: the move needs its own copy.
+			move := Move(slices.Clone(tile))
 
-			move := Move(tile)
+			board = board.Remove(tile)
+			tiles = tiler.ColorTiles(board.Board)
+
 			seq = seq.Enqueue(move)
 			score += move.Score()
 		}

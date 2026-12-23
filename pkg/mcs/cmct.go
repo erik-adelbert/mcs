@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"sync"
 	"time"
+
+	"mcs/pkg/chaingame"
 )
 
 // The minimum number of walkers is 2 while there are always as many updaters and
@@ -51,15 +53,11 @@ func ConcurrentSearch(root *Node, policies []GamePolicy, duration time.Duration)
 	tree := GrowTree(root)
 
 	done := make(chan struct{})
-	timeout := make(chan bool)
 
 	// Start the countdown asap: the search must return a decision
 	// in the given time frame. A late decision is as bad as an
 	// illegal move, it's disqualifying.
-	go func() {
-		time.Sleep(duration)
-		close(timeout)
-	}()
+	timeout := time.After(duration)
 
 	// Prepare pipelines (channels and goroutines launchers).
 	positions := make(chan job, samplers)
@@ -111,22 +109,11 @@ func ConcurrentSearch(root *Node, policies []GamePolicy, duration time.Duration)
 	go sample(samplers)
 	go walk(walkers)
 
-	// Wait for either timeout or solution
-	for {
-		select {
-		case <-timeout:
-			goto conclusion
-		default:
-			if root.IsSolved() {
-				goto conclusion
-			}
-			runtime.Gosched()
-		}
-	}
+	// Sleep until the timeout: there's no way yet to tell that a tree is solved.
+	<-timeout
 
 	// Broadcast termination message (done) to all goroutines
 	// and return the best sequence found so far.
-conclusion:
 	close(done)
 	return tree.Best()
 }
@@ -135,6 +122,8 @@ conclusion:
 // more samplers than other kinds of goroutine: the assumption is that loading up the pipeline
 // with simulation will eventually reduce dead time in walkers and updaters.
 func sampler(done <-chan struct{}, policies []GamePolicy, position <-chan job, outcome chan<- job) {
+
+	var tiler chaingame.Tiler // scratch buffers reused by every playout
 
 	for task := range position {
 		node, decision := task.node, task.decision
@@ -156,7 +145,7 @@ func sampler(done <-chan struct{}, policies []GamePolicy, position <-chan job, o
 			continue
 		}
 
-		sampled := decision.Join(state.Sample(done, policies[0]))
+		sampled := decision.Join(state.sampleWith(&tiler, done, policies[0]))
 
 		// Set the status before handing over the node: once sent, it belongs
 		// to an updater which sets it back to idle.

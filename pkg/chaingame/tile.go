@@ -241,7 +241,7 @@ func (t taggedTiles) extract(array [][]tag) {
 			if tile = t[array[i][j]]; len(tile) == 0 {
 				tile = make(Tile, 0, 2)
 			}
-			t[array[i][j]] = append(tile, block{i - 1, j - 1})
+			t[array[i][j]] = append(tile, newBlock(i-1, j-1))
 		}
 	}
 

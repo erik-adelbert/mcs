@@ -21,6 +21,10 @@ func NewBoard(h, w int) Board {
 		return nil
 	}
 
+	if h > maxSide || w > maxSide {
+		panic("board: too large")
+	}
+
 	board := make([][]Color, h)
 	cells := make([]Color, h*w)
 
@@ -154,28 +158,10 @@ func (b Board) Tiles() Tiles {
 	return tiles.List(b)
 }
 
-// shrink is an helper: it empties a board without releasing its storage:
-// If it's filled again, the storage is reused.
-func shrink(b Board) Board {
-
-	if b != nil {
-		for i := range b {
-			b[i] = b[i][:0]
-		}
-		b = b[:0]
-	}
-
-	return b
-}
-
-// Remove a tile from the board.
-// The resulting board is built in three phases:
-//  1. board blocks composing the tile are marked deleted;
-//  2. a transposed matrix is built with no deleted block nor empty column;
-//  3. this matrix is transposed back with no empty rows.
-//
-// This emulates perfectly the physics of clickomania.
-// Memory allocations are waste free.
+// Remove a tile from the board, in place and without allocating: the tile's
+// blocks are marked deleted, the remaining blocks fall down, empty columns are
+// closed and empty rows dropped. This emulates perfectly the physics of
+// clickomania.
 func (b Board) Remove(t Tile) Board {
 	h, w := b.Dims()
 
@@ -183,63 +169,40 @@ func (b Board) Remove(t Tile) Board {
 		return nil
 	}
 
-	// 1 - Mark tile's blocks as deleted
 	for _, block := range t {
 		b[block.r][block.c] = NoColor
 	}
 
-	// 2 - Deleted blocks and empty columns are removed while transposing.
-	// (well, sort of: mirroring also occurs but who cares?).
-	trans := shrink(NewBoard(w, h))
-	for last, j := 0, 0; j < w; j++ {
-		trans = trans[:last+1] // Expand by one row
-
-		empty := true
-		for i := 0; i < h; i++ { // Dump deleted blocks
-			if b[i][j] != NoColor {
-				trans[last] = append(trans[last], b[i][j])
-				empty = false
+	// Columns are compacted downward and, if needed, moved to the left.
+	width, top := 0, h // top is the first non empty row
+	for j := 0; j < w; j++ {
+		to := h - 1
+		for i := h - 1; i >= 0; i-- {
+			if color := b[i][j]; color != NoColor {
+				b[to][width] = color
+				to--
 			}
 		}
 
-		if empty { // Last column was empty: reuse storage!
-			trans[last] = trans[last][:0] // Flush row
-			trans = trans[:last]          // Retract row
+		if to == h-1 { // Empty column
 			continue
 		}
 
-		// If needed, columns are padded.
-		for len(trans[last]) < h {
-			trans[last] = append([]Color{NoColor}, trans[last]...)
+		for i := to; i >= 0; i-- {
+			b[i][width] = NoColor
 		}
 
-		last++
+		top = min(top, to+1)
+		width++
 	}
 
-	// 3 - Transpose back while deleting empty rows
-	// (well, who cared?)
-	w, h = trans.Dims()
-
-	b = shrink(b) // Reuse already allocated storage
-	for last, i := 0, 0; i < h; i++ {
-		b = b[:last+1] // Expand by one row
-
-		empty := true
-		for j := 0; j < w; j++ {
-			empty = empty && trans[j][i] == NoColor
-			b[last] = append(b[last], trans[j][i])
-		}
-
-		if empty { // Last row was empty: reuse storage!
-			b[last] = b[last][:0]
-			b = b[:last]
-			continue
-		}
-
-		last++
+	// Empty rows are dropped from the top, the storage is kept.
+	for i := 0; i < h-top; i++ {
+		copy(b[i][:width], b[i+top][:width])
+		b[i] = b[i][:width]
 	}
 
-	return b
+	return b[:h-top]
 }
 
 // String also prints the board's memory address.
