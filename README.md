@@ -9,6 +9,9 @@ $ go run ./cmd/gomer-uct -i -f assets/www.js-games.de/problem01.txt
 
 Use `-t` to set the search duration, for instance `-t 30s`.
 
+The search tree stops growing at 500,000 nodes (about 5 GB of memory) while
+simulations go on. Use `-nodes` to change this limit.
+
 Benchmark is available but will take at least 20\*40mn to complete and generate a lot of log files:
 
 ```bash

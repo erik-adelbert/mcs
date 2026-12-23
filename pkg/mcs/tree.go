@@ -14,11 +14,23 @@ import (
 	"math"
 	"math/rand"
 	"strings"
+	"sync/atomic"
 )
 
 // VisitThreshold is the minimal number of simulations a position has to go through
 // before being registered in the tree as a node.
 const VisitThreshold = 8
+
+// MaxNodes is the size at which a search tree stops growing, which bounds the
+// memory of long searches: a SameGame node weighs about 9 KB. It's read when a
+// root is created. Concurrent walkers may overshoot it by a few nodes.
+var MaxNodes = 500_000
+
+// budget is shared by all the nodes of a tree.
+type budget struct {
+	nodes atomic.Int64
+	max   int64
+}
 
 var nodeCounter struct {
 	spinlock
@@ -148,6 +160,8 @@ type Node struct {
 	ε float64
 	c float64
 	w float64
+
+	tree *budget
 }
 
 // CloneRoot returns a memory independent copy of the calling node.
@@ -198,6 +212,13 @@ func NewNode(up *Node, edge Move, state GameState, hand MoveSet, ε, c, w float6
 
 		spinlock: newSpinlock(),
 	}
+
+	if up != nil {
+		node.tree = up.tree
+	} else {
+		node.tree = &budget{max: int64(MaxNodes)}
+	}
+	node.tree.nodes.Add(1)
 
 	return &node
 }
@@ -343,9 +364,10 @@ func (n *Node) ExpandAll(value float64) {
 }
 
 // grow expands one of the untried moves of a node which has been visited often
-// enough. It returns nil when there is nothing to expand, as in a finished game.
+// enough. It returns nil when there is nothing to expand, as in a finished game,
+// or when the tree is full.
 func (n *Node) grow() *Node {
-	if n.IsTerminal() || n.Visits() <= VisitThreshold {
+	if n.full() || n.IsTerminal() || n.Visits() <= VisitThreshold {
 		return nil
 	}
 
@@ -356,6 +378,28 @@ func (n *Node) grow() *Node {
 	}
 
 	return n.ExpandOne(move)
+}
+
+// full tells whether the tree of the calling node has reached its size limit.
+func (n *Node) full() bool {
+	return n.tree.nodes.Load() >= n.tree.max
+}
+
+// canDescend tells whether selection goes on below the calling node: all its
+// moves have been expanded, or some have and the tree can't grow anymore.
+func (n *Node) canDescend() bool {
+	if n.IsExpanded() {
+		return true
+	}
+
+	if !n.full() {
+		return false
+	}
+
+	n.Lock()
+	defer n.Unlock()
+
+	return len(n.down) > 0
 }
 
 // Hand lists all the legal moves for the calling node.

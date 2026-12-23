@@ -51,7 +51,7 @@ func ConfidentSearch(root *Node, policies []GamePolicy, duration time.Duration) 
 
 			node := tree
 
-			for node.IsExpanded() {
+			for node.canDescend() {
 				node = node.Downselect()
 
 				move := node.Edge()

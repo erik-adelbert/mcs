@@ -35,6 +35,7 @@ const (
 var (
 	input       = flag.String("f", "", "problem file")
 	duration    = flag.String("t", "", "timeout")
+	nodes       = flag.Int("nodes", mcs.MaxNodes, "maximum size of the search tree")
 	interactive = flag.Bool("i", false, "launch an inspection console at the end of the search")
 	profiling   = flag.Bool("pprof", false, "launch a live profiling web service on port 6060")
 )
@@ -79,6 +80,7 @@ func main() {
 			mcs.GamePolicy(samegame.TabooColor),
 		}
 
+		mcs.MaxNodes = *nodes
 		root := mcs.NewRoot(gs, ε, C, W)
 
 		start := time.Now()

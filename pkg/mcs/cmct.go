@@ -191,7 +191,7 @@ func walker(done <-chan struct{}, root *Node, position chan<- job) {
 
 		node := root
 
-		for node.IsExpanded() {
+		for node.canDescend() {
 			node = node.Downselect()
 
 			move := node.Edge()

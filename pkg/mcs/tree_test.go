@@ -118,6 +118,34 @@ func TestMCNode_Grow(t *testing.T) {
 	}
 }
 
+// A full tree stops growing, and selection goes on through the nodes which
+// still have untried moves.
+func TestMCNode_Full(t *testing.T) {
+	defer func(max int) { MaxNodes = max }(MaxNodes)
+	MaxNodes = 3
+
+	board := samegame.NewSameBoard(2, 4)
+	board.Load([]string{"RRGG", "BBYY"})
+	root := NewRoot(GameState(board), 0, 0, 0)
+	root.visits = VisitThreshold + 1
+
+	if root.grow() == nil || root.canDescend() {
+		t.Fatalf("a tree with room should grow before descending")
+	}
+
+	if root.grow() == nil {
+		t.Fatalf("a tree with room should grow")
+	}
+
+	if child := root.grow(); child != nil || len(root.Down()) != 2 {
+		t.Errorf("a full tree grew to %d children", len(root.Down()))
+	}
+
+	if !root.canDescend() {
+		t.Errorf("selection should go on below a node of a full tree")
+	}
+}
+
 func TestMCNode_Value(t *testing.T) {
 
 }
