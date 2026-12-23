@@ -1,6 +1,9 @@
 package mcs
 
 import (
+	"io"
+	"log"
+	"os"
 	"testing"
 	"time"
 
@@ -43,4 +46,24 @@ func TestSampler_StatusBeforeSend(t *testing.T) {
 		}
 	}
 	<-outcome
+}
+
+// With a single move, walkers outnumber the nodes and oversample them. Run with
+// -race to check the accesses this triggers.
+func TestConcurrentSearch_Oversampling(t *testing.T) {
+	log.SetOutput(io.Discard) // every oversampling is logged
+	defer log.SetOutput(os.Stderr)
+
+	board := samegame.NewSameBoard(2, 4)
+	board.Load([]string{"RRGB", "BGBG"})
+
+	root := NewRoot(GameState(board), 0.03, 40, 0)
+	policies := []GamePolicy{GamePolicy(samegame.TabooColor)}
+	ConcurrentSearch(root, policies, 100*time.Millisecond)
+
+	root.Lock()
+	defer root.Unlock()
+	if root.ε > 1 {
+		t.Errorf("ε is a probability, got %g", root.ε)
+	}
 }

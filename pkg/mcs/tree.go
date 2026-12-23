@@ -236,19 +236,19 @@ func (n *Node) Down() []*Node {
 // It chooses a random node with probability ε and uses UCB with probability 1-ε
 // see https://arxiv.org/pdf/1402.6028.pdf
 func (n *Node) Downselect() *Node {
-	p := 1.0
-	if v := n.Visits(); v > 0 {
-		p = n.ε // ε-greedy
-
-		// entropy logarithmic increase: p(0) = 0, p(1000)= 0.07, p(10000) = 0.21.
-		// tests are disappointing but the idea isn't dead.
-		// p = (1 - 1/math.Log(10+(v/200))) / 2
-	}
-
 	var node *Node
 
 	n.Lock()
 	{
+		p := 1.0
+		if n.visits > 0 {
+			p = n.ε // ε-greedy
+
+			// entropy logarithmic increase: p(0) = 0, p(1000)= 0.07, p(10000) = 0.21.
+			// tests are disappointing but the idea isn't dead.
+			// p = (1 - 1/math.Log(10+(n.visits/200))) / 2
+		}
+
 		if rand.Float64() > p { // selection by value
 			by(value).sortDescending(n.down)
 		} else { // ε-greedy
@@ -273,7 +273,7 @@ func (n *Node) Downselect() *Node {
 		// - feels like it could escape from local optimums here.
 		// - feels like a prover stage could be plugged-in here.
 		node = n.down[rand.Intn(len(n.down))]
-		n.ε *= 2
+		n.ε = min(2*n.ε, 1) // 1 is already a purely random choice
 		log.Printf("downselect: oversampling %p over %d, increased entropy %g\n", node, len(n.down), n.ε)
 
 	undersampling:
@@ -316,7 +316,11 @@ func (n *Node) ExpandOne(move Move) *Node {
 	state := n.State().Clone().Play(move)
 	moves := state.Moves()
 
-	node := NewNode(n, move, state, moves, n.ε, n.c, n.w)
+	n.Lock()
+	ε := n.ε // may be increased by a concurrent Downselect
+	n.Unlock()
+
+	node := NewNode(n, move, state, moves, ε, n.c, n.w)
 
 	n.Lock()
 	{
