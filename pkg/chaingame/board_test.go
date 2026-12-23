@@ -246,3 +246,30 @@ func naiveRemove(b Board, tile Tile) [][]Color {
 	}
 	return out
 }
+
+// A clone has the shape of the board it copies, and the same capacity.
+func TestBoard_CloneShrunk(t *testing.T) {
+	tests := map[string]Board{
+		"one column removed": load("RGB", "RGB"),
+		"one row removed":    load("RR", "GB"),
+		"emptied":            load("RR", "RR"),
+	}
+
+	for name, board := range tests {
+		// Remove the red tile.
+		for _, tile := range board.Tiles() {
+			if board[tile[0].r][tile[0].c] == Red {
+				board = board.Remove(tile)
+				break
+			}
+		}
+		clone := board.Clone()
+
+		if got, want := rows(clone), rows(board); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: wanted %v, got %v", name, want, got)
+		}
+		if got, want := clone.Cap(), board.Cap(); got != want {
+			t.Errorf("%s: capacity: wanted %d, got %d", name, want, got)
+		}
+	}
+}

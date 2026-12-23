@@ -57,14 +57,16 @@ func (b Board) Cap() int {
 	return h * w
 }
 
-// Clone produces an independent copy.
+// Clone produces an independent copy. It has the dimensions of the board and
+// keeps its capacities.
 func (b Board) Clone() Board {
 	r, c := b.Caps()
 
-	board := NewBoard(r, c)
+	// Allocate at full capacity, then trim down to the current dimensions.
+	board := NewBoard(r, c)[:len(b)]
 
 	for i, row := range b {
-		board = board[:i+1]
+		board[i] = board[i][:len(row)]
 		copy(board[i], row)
 	}
 
