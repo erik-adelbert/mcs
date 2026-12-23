@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 )
 
 var (
@@ -46,7 +48,10 @@ func Cli(root *Node) {
 	prompt()
 	scanner := bufio.NewScanner(os.Stdin)
 	for scanner.Scan() {
-		varargs := strings.Split(strings.TrimSpace(strings.Title(scanner.Text())), " ")
+		varargs := strings.Split(strings.TrimSpace(scanner.Text()), " ")
+		for i := range varargs {
+			varargs[i] = exportName(varargs[i])
+		}
 		if len(varargs) == 0 {
 			continue // empty line
 		}
@@ -111,6 +116,17 @@ func Cli(root *Node) {
 
 		prompt()
 	}
+}
+
+// exportName capitalizes the last element of a path so that commands and field
+// names typed in lower case match method names: "/0/state" gives "/0/State".
+func exportName(path string) string {
+	i := strings.LastIndexByte(path, '/') + 1
+	r, size := utf8.DecodeRuneInString(path[i:])
+	if size == 0 {
+		return path
+	}
+	return path[:i] + string(unicode.ToUpper(r)) + path[i+size:]
 }
 
 type cmd string
