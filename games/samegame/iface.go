@@ -148,16 +148,19 @@ func (sg State) Sample(done <-chan struct{}, policy ColorPolicy) (float64, Seque
 	return score, seq
 }
 
-// Score returns a statically computed score of the calling state.
+// Score returns a statically computed score of the calling state, as if the
+// game ended there: an empty board earns a bonus of 1000 points, otherwise the
+// n remaining blocks cost (n-2)², whatever their colors.
+// see http://js-games.de/eng/games/samegame/lx/rules
 func (sg State) Score() float64 {
-	penalty, bonus := 0.0, 0.0
-	for _, n := range SameBoard(sg).Histogram {
-		penalty += n * n
+	n := 0.0
+	for _, count := range SameBoard(sg).Histogram {
+		n += count
 	}
-	if penalty == 0 {
-		bonus = 1000
+	if n == 0 {
+		return 1000
 	}
-	return bonus - penalty
+	return -(n - 2) * (n - 2)
 }
 
 func (sg State) String() string {
