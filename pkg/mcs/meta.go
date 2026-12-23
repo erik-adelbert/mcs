@@ -11,20 +11,23 @@ import (
 
 const slot = 10 * time.Minute
 
+// metaCycle returns the length of a time slot for the allowed thinking time.
+func metaCycle(duration time.Duration) time.Duration {
+	switch {
+	case duration > 5*slot: // over 50mn: evenly divide runtime among 4 runs
+		return duration / 4
+	case duration > 3*slot: // over 30mn, up to 50mn: 2 runs
+		return duration / 2
+	default: // up to 10mn: 1 run, over 10mn up to 30mn: 10mn runs
+		return slot
+	}
+}
+
 // MetaSearch splits allowed thinking time into time slots. A new search is launched
 // for each time slot (cycle) and the best result is returned.
 func MetaSearch(root *Node, policies []GamePolicy, duration time.Duration) Decision {
 	var best Decision
-	var cycle time.Duration
-
-	switch {
-	case duration > 3*slot: // from 31mn to 50mn: 2 runs
-		cycle = duration / 2
-	case duration > 5*slot: // 51mn and up: evenly divide runtime among 4 runs
-		cycle = duration / 4
-	default: // up to 10mn : 1 run, from 11mn to 30m : 10mn runs
-		cycle = slot
-	}
+	cycle := metaCycle(duration)
 
 	if first := duration % cycle; first != 0 {
 		best = ConcurrentSearch(root, policies, first)
