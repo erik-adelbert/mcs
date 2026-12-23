@@ -1,8 +1,10 @@
+//go:build benchmark
+
 // Copyright 2018 Erik Adelbert. All rights reserved.
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// This benchmark is to be launched by 'go test -timeout 0'
+// This benchmark is to be launched by 'go test -tags benchmark -timeout 0'
 
 package benchmark
 
