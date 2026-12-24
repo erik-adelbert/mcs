@@ -34,26 +34,38 @@ with the [site's rule](http://js-games.de/eng/games/samegame/lx/rules):
 |---|---|---|
 | Previous code | 20mn | 68,836 |
 | Previous code | 40mn | 71,026 |
-| Current code (`ff95836`) | 20mn | **71,568** |
+| Single search (`ff95836`) | 20mn | 71,568 |
+| 16 restarts (`ef56477`) | 16mn | **74,448** |
 
-The current run used ε = 0.03, C = 40, W = 0 and at most 500,000 nodes on a
-10 cores Linux/arm64 sandbox with 11 GB of memory. It cleared all 20 boards.
-The previous runs are the logs of `test/cmct`, made on another setup and
-re-scored with the site's rule. Single boards vary by several hundred points
-from run to run: only the totals are meaningful, and one run each is not enough
-to tell how much of the gain is due to the code.
+Both current runs used ε = 0.03, C = 40, W = 0 on a 10 cores Linux/arm64
+sandbox with 11 GB of memory, and cleared all 20 boards. The single search grew
+one tree of at most 500,000 nodes. The restarts run splits the time into 16
+searches of one minute, each with its own tree of at most 250,000 nodes, and
+keeps the best game:
 
-20mn per board:
+```bash
+$ go run ./cmd/gomer-meta -restarts 16 -nodes 250000 -t 16m -f assets/www.js-games.de/problem01.txt
+```
+
+`ef56477` also selects moves faster and runs more samplers than `ff95836`, which
+made no measurable difference to the scores of short runs. The previous runs are
+the logs of `test/cmct`, made on another setup and re-scored with the site's
+rule. Single boards vary by several hundred points from run to run: rely on the
+totals, bearing in mind that each comes from a single run.
+
+Per board, the previous and single searches took 20mn, the restarts 16mn:
 
 | Board | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Previous | 2381 | 3733 | 3005 | 3533 | 3073 | 3907 | 2591 | 3783 | 4573 | 2953 |
-| Current | 2269 | 3541 | 2533 | 3437 | 3517 | 3885 | 2801 | 3723 | 4781 | 3171 |
+| Single | 2269 | 3541 | 2533 | 3437 | 3517 | 3885 | 2801 | 3723 | 4781 | 3171 |
+| Restarts | 2559 | 3741 | 2979 | 3569 | 3859 | 3923 | 2891 | 3881 | 4609 | 3287 |
 
 | Board | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | Previous | 2873 | 3055 | 2865 | 1963 | 3059 | 4643 | 4143 | 4591 | 4357 | 3755 |
-| Current | 2893 | 3055 | 3025 | 2649 | 3093 | 4757 | 4689 | 4869 | 4487 | 4393 |
+| Single | 2893 | 3055 | 3025 | 2649 | 3093 | 4757 | 4689 | 4869 | 4487 | 4393 |
+| Restarts | 3095 | 3093 | 3081 | 2589 | 3383 | 4863 | 4825 | 4767 | 4851 | 4603 |
 
 For reference, on what appears to be the same set, [S. Klein, _Attacking
 SameGame using Monte-Carlo Tree Search_, KTH,
