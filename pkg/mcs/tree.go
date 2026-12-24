@@ -149,8 +149,6 @@ type Node struct {
 
 	best Decision
 
-	solved float64
-
 	value float64
 
 	mean     float64
@@ -236,6 +234,20 @@ func (n *Node) Best() Decision {
 	{
 		return n.best
 	}
+}
+
+// claim takes an idle node for simulation. It returns false when the node is
+// already taken.
+func (n *Node) claim() bool {
+	n.Lock()
+	defer n.Unlock()
+
+	if n.status != idle {
+		return false
+	}
+	n.status = walked
+
+	return true
 }
 
 // Depth returns the distance from the calling node to the root node.
@@ -458,21 +470,6 @@ func (n *Node) IsFringe() bool {
 	}
 }
 
-// IsSolved isn't used.
-func (n *Node) IsSolved() bool {
-	n.Lock()
-	defer n.Unlock()
-	{
-		return 1 == n.solved/float64(n.hand.Len()+len(n.down))
-	}
-}
-
-// IsSolvedUnsafe isn't used.
-func (n *Node) IsSolvedUnsafe() bool {
-	return 1 == n.solved/float64(n.hand.Len()+len(n.down))
-
-}
-
 // IsTerminal is true if the calling node is the second to
 // last move of a game.
 func (n *Node) IsTerminal() bool {
@@ -566,7 +563,9 @@ func (n *Node) String() string {
 	n.Lock()
 	{
 		if n.edge != nil {
-			sb.WriteString("edge: " + n.edge.String() + "\n")
+			sb.WriteString("edge: ")
+			sb.WriteString(n.edge.String())
+			sb.WriteByte('\n')
 		} else {
 			sb.WriteString("edge: nil\n")
 		}
@@ -575,11 +574,9 @@ func (n *Node) String() string {
 			panic(err)
 		}
 
-		sb.WriteString("status: " + n.status.String() + "\n")
-
-		if _, err := fmt.Fprintf(&sb, "solved : %g\n", n.solved); err != nil {
-			panic(err)
-		}
+		sb.WriteString("status: ")
+		sb.WriteString(n.status.String())
+		sb.WriteByte('\n')
 
 		sb.WriteByte('\n')
 
@@ -607,10 +604,16 @@ func (n *Node) String() string {
 			panic(err)
 		}
 
-		sb.WriteString("\nstate:\n" + n.state.String() + "\n")
+		sb.WriteByte('\n')
+		sb.WriteString("state:")
+		sb.WriteByte('\n')
+		sb.WriteString(n.state.String())
+		sb.WriteByte('\n')
 
-		sb.WriteString("\nbest:\n" + n.best.String())
-
+		sb.WriteByte('\n')
+		sb.WriteString("best:")
+		sb.WriteByte('\n')
+		sb.WriteString(n.best.String())
 		sb.WriteByte('\n')
 
 		if _, err := fmt.Fprintf(&sb, "value = %g\n", n.value); err != nil {
@@ -648,14 +651,6 @@ func (n *Node) UpdateTree(decision Decision) {
 	if n != nil {
 		n.Lock()
 		{
-			/*
-				if decision.solved != 0 {
-					if n.solved = n.solved + decision.solved; !n.IsSolvedUnsafe() {
-						decision.solved = 0
-					}
-				}
-			*/
-
 			n.visits++
 
 			score := decision.score

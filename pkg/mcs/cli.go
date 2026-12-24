@@ -116,6 +116,8 @@ func Cli(root *Node) {
 
 		prompt()
 	}
+
+	_ = scanner.Err() // ignore scanner errors for now
 }
 
 // exportName capitalizes the last element of a path so that commands and field
@@ -209,7 +211,6 @@ func (c cmd) Dump(fields ...string) {
 			}
 		}
 	}
-	return
 }
 
 func (c cmd) Help() {
@@ -229,7 +230,9 @@ func (c cmd) Help() {
 
 	var sb strings.Builder
 	for i, name := range names {
-		sb.WriteString(name + "\t")
+		sb.WriteString(name)
+		sb.WriteByte('\t')
+
 		if i > 0 && i%7 == 6 {
 			sb.WriteByte('\n')
 		}
@@ -248,7 +251,8 @@ func (c cmd) Ls() {
 
 	var sb strings.Builder
 	for i, field := range fields {
-		sb.WriteString(field + "\t")
+		sb.WriteString(field)
+		sb.WriteByte('\t')
 		if i > 0 && i%8 == 7 {
 			sb.WriteByte('\n')
 		}

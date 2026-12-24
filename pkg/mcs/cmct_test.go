@@ -67,3 +67,33 @@ func TestConcurrentSearch_Oversampling(t *testing.T) {
 		t.Errorf("oversampling must not change ε, got %g", root.ε)
 	}
 }
+
+// Only one walker can take a node, and walkers which find nothing to take still
+// stop with the search.
+func TestWalker_Claim(t *testing.T) {
+	board := samegame.NewSameBoard(1, 2)
+	board.Load([]string{"RR"})
+	root := NewRoot(GameState(board), 0.03, 40, 0)
+
+	if !root.claim() || root.claim() {
+		t.Fatalf("an idle node should be claimed once")
+	}
+
+	done, stopped := make(chan struct{}), make(chan struct{})
+	positions := make(chan job)
+
+	go func() {
+		walker(done, root, positions)
+		close(stopped)
+	}()
+	time.Sleep(10 * time.Millisecond) // let it fail to claim the root
+	close(done)
+
+	select {
+	case <-stopped:
+	case <-positions:
+		t.Errorf("a busy node was sent to simulation")
+	case <-time.After(5 * time.Second):
+		t.Errorf("the walker didn't stop")
+	}
+}

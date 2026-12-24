@@ -15,9 +15,8 @@ import (
 // the recorded score. Decisions are formed during selection/expansion and finalized
 // during games simulations.
 type Decision struct {
-	moves  MoveSequence
-	score  float64
-	solved float64 // not used yet
+	moves MoveSequence
+	score float64
 }
 
 // Clone returns an independent copy of a decision.
@@ -47,30 +46,10 @@ func (d Decision) Score() float64 {
 	return d.score
 }
 
-// Solved is not yet functional.
-func (d Decision) Solved() float64 {
-	return d.solved
-}
-
-// SetMoves is a setter.
-func (d Decision) SetMoves(m MoveSequence) {
-	d.moves = m
-}
-
-// SetScore is a setter.
-func (d Decision) SetScore(score float64) {
-	d.score = score
-}
-
-// SetSolved isn't functional yet.
-func (d Decision) SetSolved(solved float64) {
-	d.solved = solved
-}
-
 func (d Decision) String() string {
 	var sb strings.Builder
 
-	if _, err := fmt.Fprintf(&sb, "score: %g, solved: %v\n", d.score, d.solved); err != nil {
+	if _, err := fmt.Fprintf(&sb, "score: %g\n", d.score); err != nil {
 		panic(err)
 	}
 

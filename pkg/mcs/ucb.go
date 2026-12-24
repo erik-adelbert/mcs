@@ -43,35 +43,29 @@ func UCB1(n *Node) float64 {
 	return value
 }
 
-// UCBTunedSinglePlayer is from [2012 Beyer, Winands]
+// UCBTunedSinglePlayer is adapted from [2012 Beyer, Winands]
 // see https://dke.maastrichtuniversity.nl/m.winands/documents/ecai2012.pdf
+//
+// The formula's variance term, min(1/4, variance+χ), is meant for rewards in
+// [0, 1]. Applied to raw samegame scores it always amounted to 1/4, which is
+// what's left of it here. Scale the scores before bringing it back.
 func UCBTunedSinglePlayer(n *Node) float64 {
-	var np, ni, βi, μι, σι, C, W float64
+	var np, ni, βi, μι, C, W float64
 
 	np, ni = n.up.Visits(), n.Visits()
 
 	n.Lock()
 	{
 		βi = n.best.Score()
-		μι = n.mean
-		σι = n.variance
+		μι = n.mean // running average value
 		C = n.c
 		W = n.w // weighted best value
 	}
 	n.Unlock()
 
-	// running average value
-
 	χi := math.Sqrt(2 * math.Log(np) / ni)
 
-	if σι = σι + χi; σι > 1.0/4.0 {
-		σι = 1.0 / 4.0
-	}
-	σι = math.Sqrt(χi * σι)
-
-	value := μι + C*σι + W*βi
-
-	return value
+	return μι + C*math.Sqrt(χi/4) + W*βi
 }
 
 // UCBV is from [2007 Audibert et al.]

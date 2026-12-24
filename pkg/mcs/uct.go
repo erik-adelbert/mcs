@@ -41,10 +41,6 @@ func ConfidentSearch(root *Node, policies []GamePolicy, duration time.Duration) 
 			return tree.Best()
 
 		default:
-			if root.IsSolved() {
-				close(done)
-				return tree.Best()
-			}
 
 			var score float64
 			var moves MoveSequence

@@ -187,9 +187,14 @@ func updater(done <-chan struct{}, outcome <-chan job) {
 func walker(done <-chan struct{}, root *Node, position chan<- job) {
 
 	for {
+		select {
+		case <-done:
+			return
+		default:
+		}
+
 		var score float64
 		var moves MoveSequence
-		var outch chan<- job = nil
 
 		node := root
 
@@ -211,10 +216,9 @@ func walker(done <-chan struct{}, root *Node, position chan<- job) {
 			score += move.Score()
 		}
 
-		if node != nil {
-			outch = position // enable channel see https://golang.org/ref/spec#Channel_types
-			node.SetStatus(walked)
-		} else {
+		// Selection only looks for idle nodes, another walker may have taken
+		// this one since: walk again.
+		if !node.claim() {
 			runtime.Gosched()
 			continue
 		}
@@ -222,9 +226,7 @@ func walker(done <-chan struct{}, root *Node, position chan<- job) {
 		select {
 		case <-done:
 			return
-		case outch <- job{node, Decision{score: score, moves: moves}}:
-			// pass along if channel is enable (not nil), block on channel if necessary.
-			// from the spec: A nil channel is never ready for communication.
+		case position <- job{node, Decision{score: score, moves: moves}}:
 		}
 	}
 }
