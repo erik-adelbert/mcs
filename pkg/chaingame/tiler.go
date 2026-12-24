@@ -45,6 +45,12 @@ func (t *Tiler) RandomTile(b Board, taboo Color) Tile {
 	return tiles[rand.Intn(len(tiles))]
 }
 
+// Tiles lists all the tiles of at least two blocks. They are only valid until
+// the next call.
+func (t *Tiler) Tiles(b Board) Tiles {
+	return t.colorTiles(b, AllColors)
+}
+
 // playable returns the set of the colors which have a tile of at least two
 // blocks, one bit per color.
 func playable(b Board) (colors uint) {
@@ -61,7 +67,7 @@ func playable(b Board) (colors uint) {
 	return
 }
 
-// colorTiles lists the tiles of a color.
+// colorTiles lists the tiles of a color, or of every color with AllColors.
 func (t *Tiler) colorTiles(b Board, color Color) Tiles {
 	t.grow(b.Len())
 	t.collect(b, t.label(b, color))
@@ -80,22 +86,22 @@ func (t *Tiler) grow(n int) {
 	t.blocks = make([]block, n)
 }
 
-// label flags every block of a color with a label and returns the number of
-// labels used.
+// label flags every block of a color, or of every color with AllColors, with the
+// label of its tile and returns the number of labels used.
 func (t *Tiler) label(b Board, color Color) (labels int) {
 	h, w := b.Dims()
 
 	for r := range h {
 		for c := range w {
-			i := r*w + c
+			i, own := r*w+c, b[r][c]
 
-			if b[r][c] != color {
+			if own == NoColor || (color != AllColors && own != color) {
 				t.labels[i] = 0
 				continue
 			}
 
-			north := r > 0 && b[r-1][c] == color
-			west := c > 0 && b[r][c-1] == color
+			north := r > 0 && b[r-1][c] == own
+			west := c > 0 && b[r][c-1] == own
 
 			switch {
 			case north && west:

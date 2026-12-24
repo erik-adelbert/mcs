@@ -88,3 +88,33 @@ func TestTiler_RandomTile(t *testing.T) {
 		}
 	}
 }
+
+func TestTiler_Tiles(t *testing.T) {
+	rng := rand.New(rand.NewSource(4))
+	var tiler Tiler
+
+	for n := range 2000 {
+		board := randomBoard(rng)
+		if got, want := canonical(tiler.Tiles(board)), canonical(floodFill(board)); !reflect.DeepEqual(got, want) {
+			t.Fatalf("board #%d %v:\nwanted %v\ngot    %v", n, board, want, got)
+		}
+	}
+}
+
+// A hash depends on the cells and the color of a tile, not on their order.
+func TestBoard_Hash(t *testing.T) {
+	red, green := NewBoard(2, 2), NewBoard(2, 2)
+	red.Load([]string{"RR", "RR"})
+	green.Load([]string{"GG", "GG"})
+
+	tile := Tile{newBlock(0, 0), newBlock(0, 1)}
+	same := Tile{newBlock(0, 1), newBlock(0, 0)}
+	other := Tile{newBlock(1, 0), newBlock(1, 1)}
+
+	if red.Hash(tile) != red.Hash(same) {
+		t.Errorf("the order of blocks shouldn't matter")
+	}
+	if red.Hash(tile) == red.Hash(other) || red.Hash(tile) == green.Hash(tile) {
+		t.Errorf("cells and color should matter")
+	}
+}
