@@ -34,6 +34,7 @@ const (
 
 var (
 	input       = flag.String("f", "", "problem file")
+	solutions   = flag.String("save", "solutions", "directory of the best solutions, empty to disable")
 	duration    = flag.String("t", "", "timeout")
 	nodes       = flag.Int("nodes", mcs.MaxNodes, "maximum size of the search tree")
 	interactive = flag.Bool("i", false, "launch an inspection console at the end of the search")
@@ -87,6 +88,8 @@ func main() {
 		result := mcs.ConfidentSearch(root, policies, timeout)
 		elapsed := time.Since(start)
 
+		save(result)
+
 		replay(writer, b, result)
 
 		writeln(writer, fmt.Sprintf("UCT took %v value: %v (%d nodes)", elapsed, result.Score(), mcs.NodeCount()))
@@ -98,6 +101,20 @@ func main() {
 	}
 
 	//panic("Show stack")
+}
+
+// save keeps the solution if it's the best known one.
+func save(solution mcs.Decision) {
+	if *solutions == "" {
+		return
+	}
+
+	switch written, err := mcs.SaveBest(*solutions, *input, solution); {
+	case err != nil:
+		log.Printf("save: %v", err)
+	case written:
+		log.Printf("save: new best solution of %s: %g", *input, solution.Score())
+	}
 }
 
 func load(fname *string) (h, w int, board []string) {

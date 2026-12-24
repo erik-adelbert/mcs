@@ -74,6 +74,10 @@ SameGame using Monte-Carlo Tree Search_, KTH,
 Nested Monte-Carlo Search. Computing budgets and leftover penalties differ, so
 read these as reference points rather than a ranking.
 
+The best solution found for each problem is kept in `solutions/`: the commands
+replace it when they find a better one. Use `-save` to choose another directory,
+or `-save ""` to disable this.
+
 See the [up to date documentation.](https://godoc.org/github.com/erik-adelbert/mcs/pkg/mcs)\
 See also the [Clickomania/Samegame boardgame engine documentation.](https://godoc.org/github.com/erik-adelbert/mcs/pkg/chaingame)
 

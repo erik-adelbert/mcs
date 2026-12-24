@@ -9,6 +9,7 @@ import (
 	"bufio"
 	"flag"
 	"fmt"
+	"log"
 	"os"
 	"runtime"
 	"strconv"
@@ -23,13 +24,14 @@ import (
 const KB = 1024
 
 var (
-	input    = flag.String("f", "", "problem file")
-	duration = flag.Duration("t", time.Minute, "timeout")
-	level    = flag.Int("level", 3, "nesting level")
-	iters    = flag.Int("n", 100, "iterations per level")
-	alpha    = flag.Float64("alpha", 1, "learning rate")
-	pairs    = flag.Int("pairs", 10, "moves after which pairs of the taboo color are allowed")
-	workers  = flag.Int("workers", runtime.NumCPU(), "independent searches run side by side")
+	input     = flag.String("f", "", "problem file")
+	solutions = flag.String("save", "solutions", "directory of the best solutions, empty to disable")
+	duration  = flag.Duration("t", time.Minute, "timeout")
+	level     = flag.Int("level", 3, "nesting level")
+	iters     = flag.Int("n", 100, "iterations per level")
+	alpha     = flag.Float64("alpha", 1, "learning rate")
+	pairs     = flag.Int("pairs", 10, "moves after which pairs of the taboo color are allowed")
+	workers   = flag.Int("workers", runtime.NumCPU(), "independent searches run side by side")
 )
 
 func main() {
@@ -55,10 +57,26 @@ func main() {
 	result := search.Search(mcs.GameState(b), *duration)
 	elapsed := time.Since(start)
 
+	save(result)
+
 	replay(writer, b, result)
 
 	writeln(writer, fmt.Sprintf("NRPA took %v value: %v", elapsed, result.Score()))
 	flush(writer)
+}
+
+// save keeps the solution if it's the best known one.
+func save(solution mcs.Decision) {
+	if *solutions == "" {
+		return
+	}
+
+	switch written, err := mcs.SaveBest(*solutions, *input, solution); {
+	case err != nil:
+		log.Printf("save: %v", err)
+	case written:
+		log.Printf("save: new best solution of %s: %g", *input, solution.Score())
+	}
 }
 
 func load(fname *string) (h, w int, board []string) {
