@@ -165,6 +165,11 @@ func (sg State) Score() float64 {
 	for _, count := range SameBoard(sg).Histogram {
 		n += count
 	}
+	return EndScore(n)
+}
+
+// EndScore returns the score of a finished game with n blocks left.
+func EndScore(n float64) float64 {
 	if n == 0 {
 		return 1000
 	}

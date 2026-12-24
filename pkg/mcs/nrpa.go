@@ -9,11 +9,11 @@
 package mcs
 
 import (
-	"maps"
 	"math"
 	"math/rand"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"mcs/games/samegame"
@@ -33,40 +33,66 @@ type NRPA struct {
 	Workers int // independent searches run side by side
 }
 
-// policy maps the code of a move to its weight.
-type policy map[uint64]float64
-
-// rollout is a game, with what's needed to learn from it.
+// rollout is a game, with what's needed to learn from it. Everything is stored
+// in flat buffers which are reused from one game to the next.
 type rollout struct {
+	played bool
 	score  float64
-	moves  MoveSequence
-	codes  [][]uint64 // codes of the legal moves of each ply
-	chosen []int      // index of the move played at each ply
+
+	blocks chaingame.Tile // blocks of the moves, one move after the other
+	ends   []int          // end of each move in blocks
+
+	codes  []uint64 // codes of the legal moves, one ply after the other
+	starts []int    // start of each ply in codes, and the end of the last one
+	chosen []int    // index of the move played at each ply, among its legal ones
+}
+
+func (r *rollout) reset() {
+	r.played, r.score = false, 0
+	r.blocks, r.ends = r.blocks[:0], r.ends[:0]
+	r.codes, r.starts, r.chosen = r.codes[:0], append(r.starts[:0], 0), r.chosen[:0]
+}
+
+// moves returns an independent copy of the moves of the game.
+func (r *rollout) moves() MoveSequence {
+	moves := make(MoveSequence, len(r.ends))
+
+	start := 0
+	for i, end := range r.ends {
+		moves[i] = samegame.Move(slices.Clone(r.blocks[start:end]))
+		start = end
+	}
+	return moves
 }
 
 type searcher struct {
 	NRPA
 
-	start samegame.SameBoard
+	start chaingame.Board
 	taboo chaingame.Color
 	done  <-chan struct{}
 
-	mutex sync.Mutex
-	best  Decision
+	bound    atomic.Uint64 // score of the best game, as float64 bits
+	mutex    sync.Mutex
+	best     Decision
+	playouts int64
 }
 
 // Search plays games from the initial state until the duration has elapsed and
-// returns the best one. Each worker runs searches one after the other, each
-// starting from a blank policy.
-func (n NRPA) Search(initial GameState, duration time.Duration) Decision {
+// returns the best one with the number of games played. Each worker runs
+// searches one after the other, each starting from a blank policy.
+func (n NRPA) Search(initial GameState, duration time.Duration) (Decision, int64) {
 	done := make(chan struct{})
 	time.AfterFunc(duration, func() { close(done) })
 
-	s := searcher{NRPA: n, start: samegame.SameBoard(initial), done: done}
+	board := samegame.SameBoard(initial)
+
+	s := searcher{NRPA: n, start: board.Board, done: done}
+	s.bound.Store(math.Float64bits(math.Inf(-1)))
 
 	max := 0.0
 	for color := chaingame.NoColor + 1; color < chaingame.AllColors; color++ {
-		if count := s.start.Histogram[color]; count > max {
+		if count := board.Histogram[color]; count > max {
 			s.taboo, max = color, count
 		}
 	}
@@ -74,16 +100,27 @@ func (n NRPA) Search(initial GameState, duration time.Duration) Decision {
 	var wg sync.WaitGroup
 	for range n.Workers {
 		wg.Go(func() {
-			w := worker{searcher: &s}
-			// At least one game, however short the duration.
-			for first := true; first || !s.over(); first = false {
-				w.search(s.Level, policy{})
+			w := worker{
+				searcher: &s,
+				board:    s.start.Clone(),
+				rollouts: make([]rollout, s.Level+1),
+				policies: make([]policy, s.Level+1),
 			}
+
+			// At least one game, however short the duration.
+			var blank policy
+			for first := true; first || !s.over(); first = false {
+				w.search(s.Level, &blank)
+			}
+
+			s.mutex.Lock()
+			s.playouts += w.playouts
+			s.mutex.Unlock()
 		})
 	}
 	wg.Wait()
 
-	return s.best
+	return s.best, s.playouts
 }
 
 func (s *searcher) over() bool {
@@ -96,45 +133,61 @@ func (s *searcher) over() bool {
 }
 
 // record keeps the best game found by any worker.
-func (s *searcher) record(r rollout) {
+func (s *searcher) record(r *rollout) {
+	if r.score <= math.Float64frombits(s.bound.Load()) {
+		return // the usual case, without locking
+	}
+
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 
-	if s.best.moves == nil || r.score > s.best.score {
-		s.best = Decision{score: r.score, moves: r.moves}
+	if r.score > math.Float64frombits(s.bound.Load()) {
+		s.best = Decision{score: r.score, moves: r.moves()}
+		s.bound.Store(math.Float64bits(r.score))
 	}
 }
 
-// worker owns the buffers of one goroutine.
+// worker owns the buffers of one goroutine: once they have grown, playing and
+// learning don't allocate.
 type worker struct {
 	*searcher
+
+	board    chaingame.Board // storage of the board being played
+	rollouts []rollout       // game played at level 0, best game of the others
+	policies []policy        // policy of each level but 0
+	playouts int64
 
 	tiler   chaingame.Tiler
 	legal   chaingame.Tiles
 	weights []float64
+	deltas  []float64
 }
 
 // search is the recursive part of NRPA: it adapts its own copy of the policy
-// toward the best game returned by the searches one level below.
-func (w *worker) search(level int, pol policy) rollout {
+// toward the best game returned by the searches one level below. The returned
+// game is only valid until the next search at this level.
+func (w *worker) search(level int, parent *policy) *rollout {
+	best := &w.rollouts[level]
+
 	if level == 0 {
-		r := w.playout(pol)
-		w.record(r)
-		return r
+		w.playout(parent, best)
+		w.record(best)
+		return best
 	}
 
-	pol = maps.Clone(pol)
+	pol := &w.policies[level]
+	pol.copyFrom(parent)
 
-	var best rollout
+	best.played = false
 	for i := range w.Iterations {
 		if i > 0 && w.over() {
 			break
 		}
 
-		if r := w.search(level-1, pol); best.moves == nil || r.score >= best.score {
-			best = r
+		if r := w.search(level-1, pol); !best.played || r.score >= best.score {
+			*best, *r = *r, *best // keep the game, hand the buffers over
 		}
-		pol.adapt(best, w.Alpha)
+		w.deltas = pol.adapt(best, w.Alpha, w.deltas)
 	}
 
 	return best
@@ -142,49 +195,72 @@ func (w *worker) search(level int, pol policy) rollout {
 
 // playout plays a game to its end, drawing each move with a probability
 // proportional to the exponential of its weight.
-func (w *worker) playout(pol policy) (r rollout) {
-	board := w.start.Clone()
-	r.moves = make(MoveSequence, 0, 80)
+func (w *worker) playout(pol *policy, r *rollout) {
+	board := w.start.CopyTo(w.board)
+	r.reset()
 
 	for {
-		w.selectLegal(board, w.tiler.Tiles(board.Board), len(r.moves))
+		w.selectLegal(board, w.tiler.Tiles(board), len(r.chosen))
 		if len(w.legal) == 0 {
 			break
 		}
 
-		codes := make([]uint64, len(w.legal))
 		w.weights = w.weights[:0]
 
 		sum := 0.0
-		for i, tile := range w.legal {
-			codes[i] = board.Hash(tile)
-			sum += math.Exp(pol[codes[i]])
+		for _, tile := range w.legal {
+			code := moveCode(board, tile)
+			r.codes = append(r.codes, code)
+
+			sum += math.Exp(pol.weight(code))
 			w.weights = append(w.weights, sum)
 		}
+		r.starts = append(r.starts, len(r.codes))
 
 		i, _ := slices.BinarySearch(w.weights, rand.Float64()*sum)
 		i = min(i, len(w.legal)-1)
 
-		// The tile belongs to the tiler: the move needs its own copy.
-		move := samegame.Move(slices.Clone(w.legal[i]))
-		board = board.Remove(chaingame.Tile(move))
-
-		r.moves = append(r.moves, move)
-		r.codes = append(r.codes, codes)
+		// The tile belongs to the tiler: its blocks are copied before the next ply.
+		tile := w.legal[i]
+		r.blocks = append(r.blocks, tile...)
+		r.ends = append(r.ends, len(r.blocks))
 		r.chosen = append(r.chosen, i)
-		r.score += move.Score()
+		r.score += samegame.Move(tile).Score()
+
+		board = board.Remove(tile)
 	}
 
-	r.score += samegame.State(board).Score()
+	left := 0
+	for _, row := range board {
+		for _, color := range row {
+			if color != chaingame.NoColor {
+				left++
+			}
+		}
+	}
+	r.score += samegame.EndScore(float64(left))
 
-	return
+	r.played = true
+	w.playouts++
+}
+
+// moveCode identifies a move for the policy. 0 is reserved.
+func moveCode(board chaingame.Board, tile chaingame.Tile) uint64 {
+	if code := board.Hash(tile); code != 0 {
+		return code
+	}
+	return 1
+}
+
+func tileColor(board chaingame.Board, tile chaingame.Tile) chaingame.Color {
+	return board[tile[0].Row()][tile[0].Column()]
 }
 
 // selectLegal applies the taboo color rule to the tiles of a position.
-func (w *worker) selectLegal(board samegame.SameBoard, tiles chaingame.Tiles, ply int) {
+func (w *worker) selectLegal(board chaingame.Board, tiles chaingame.Tiles, ply int) {
 	taboos := 0
 	for _, tile := range tiles {
-		if board.TileColor(tile) == w.taboo {
+		if tileColor(board, tile) == w.taboo {
 			taboos++
 		}
 	}
@@ -192,7 +268,7 @@ func (w *worker) selectLegal(board samegame.SameBoard, tiles chaingame.Tiles, pl
 	w.legal = w.legal[:0]
 	for _, tile := range tiles {
 		// Once the taboo color is down to a single tile, it's free to go.
-		if taboos > 1 && board.TileColor(tile) == w.taboo && (len(tile) != 2 || ply <= w.PairsAfter) {
+		if taboos > 1 && tileColor(board, tile) == w.taboo && (len(tile) != 2 || ply <= w.PairsAfter) {
 			continue
 		}
 		w.legal = append(w.legal, tile)
@@ -200,27 +276,5 @@ func (w *worker) selectLegal(board samegame.SameBoard, tiles chaingame.Tiles, pl
 
 	if len(w.legal) == 0 {
 		w.legal = append(w.legal, tiles...)
-	}
-}
-
-// adapt raises the weights of the moves of a game and lowers the weights of
-// their alternatives in proportion to their probabilities.
-func (pol policy) adapt(r rollout, alpha float64) {
-	gradient := make(map[uint64]float64)
-
-	for ply, codes := range r.codes {
-		sum := 0.0
-		for _, code := range codes {
-			sum += math.Exp(pol[code])
-		}
-
-		gradient[codes[r.chosen[ply]]] += alpha
-		for _, code := range codes {
-			gradient[code] -= alpha * math.Exp(pol[code]) / sum
-		}
-	}
-
-	for code, delta := range gradient {
-		pol[code] += delta
 	}
 }

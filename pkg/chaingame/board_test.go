@@ -277,3 +277,23 @@ func TestBoard_CloneShrunk(t *testing.T) {
 		}
 	}
 }
+
+// A board keeps its storage through removals: it can be filled again.
+func TestBoard_CopyTo(t *testing.T) {
+	rng := rand.New(rand.NewSource(5))
+
+	for n := range 200 {
+		board := randomBoard(rng)
+		scratch := board.Clone()
+
+		for range 3 {
+			played := board.CopyTo(scratch)
+			if !reflect.DeepEqual(played, board) {
+				t.Fatalf("board #%d: wanted %v, got %v", n, board, played)
+			}
+			for tiles := floodFill(played); len(tiles) > 0; tiles = floodFill(played) {
+				played = played.Remove(tiles[0])
+			}
+		}
+	}
+}

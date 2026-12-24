@@ -2,19 +2,54 @@ package mcs
 
 import (
 	"math"
+	"math/rand"
 	"testing"
 	"time"
 
 	"mcs/games/samegame"
 )
 
-func TestPolicy_adapt(t *testing.T) {
-	pol := policy{}
-	pol.adapt(rollout{codes: [][]uint64{{1, 2, 3, 4}}, chosen: []int{2}}, 1)
+func TestPolicy(t *testing.T) {
+	var pol, clone policy
 
-	for code, want := range map[uint64]float64{1: -0.25, 2: -0.25, 3: 0.75, 4: -0.25} {
-		if math.Abs(pol[code]-want) > 1e-9 {
-			t.Errorf("code %d: wanted %g, got %g", code, want, pol[code])
+	if pol.weight(42) != 0 {
+		t.Fatalf("an unknown code should weigh 0")
+	}
+
+	rng := rand.New(rand.NewSource(1))
+	want := make(map[uint64]float64)
+	for range 20000 { // enough to grow several times
+		code, delta := rng.Uint64()|1, rng.Float64()
+		if rng.Intn(4) == 0 {
+			code = uint64(rng.Intn(100)) + 1 // codes met again, and clustered
+		}
+		pol.add(code, delta)
+		want[code] += delta
+	}
+
+	clone.copyFrom(&pol)
+	pol.add(7, 1000)
+
+	if clone.used != len(want) {
+		t.Errorf("wanted %d codes, got %d", len(want), clone.used)
+	}
+	for code, weight := range want {
+		if got := clone.weight(code); got != weight {
+			t.Fatalf("code %d: wanted %g, got %g", code, weight, got)
+		}
+	}
+}
+
+func TestPolicy_adapt(t *testing.T) {
+	var pol policy
+
+	// One ply of four moves, then one of two sharing a code with the first.
+	game := rollout{codes: []uint64{1, 2, 3, 4, 3, 5}, starts: []int{0, 4, 6}, chosen: []int{2, 1}}
+	pol.adapt(&game, 1, nil)
+
+	for code, want := range map[uint64]float64{1: -0.25, 2: -0.25, 3: 0.75 - 0.5, 4: -0.25, 5: 0.5} {
+		if got := pol.weight(code); math.Abs(got-want) > 1e-9 {
+			t.Errorf("code %d: wanted %g, got %g", code, want, got)
 		}
 	}
 }
@@ -29,7 +64,11 @@ func TestNRPA_Search(t *testing.T) {
 
 	for _, duration := range []time.Duration{0, 50 * time.Millisecond} {
 		initial := GameState(board).Clone()
-		game := search.Search(initial, duration)
+		game, playouts := search.Search(initial, duration)
+
+		if playouts < int64(search.Workers) {
+			t.Errorf("%v: every worker should play, got %d games", duration, playouts)
+		}
 
 		state, score := initial.Clone(), 0.0
 		for _, move := range game.Moves() {
@@ -43,5 +82,38 @@ func TestNRPA_Search(t *testing.T) {
 		if score += state.Score(); score != game.Score() {
 			t.Errorf("%v: announced %g, replayed %g", duration, game.Score(), score)
 		}
+	}
+}
+
+func newTestWorker() *worker {
+	board := samegame.NewSameBoard(15, 15)
+	board.Randomize(1, 2, 3, 4, 5)
+
+	s := &searcher{NRPA: NRPA{Level: 1, Iterations: 100, Alpha: 1, PairsAfter: 10}, start: board.Board, taboo: 1}
+	s.bound.Store(math.Float64bits(math.Inf(-1)))
+
+	return &worker{searcher: s, board: s.start.Clone(), rollouts: make([]rollout, 2), policies: make([]policy, 2)}
+}
+
+// Once the buffers have grown, playing doesn't allocate.
+func TestWorker_Allocations(t *testing.T) {
+	w := newTestWorker()
+
+	var blank policy
+	w.search(1, &blank) // grows the buffers
+
+	pol, game := &w.policies[1], &w.rollouts[0]
+	if allocs := testing.AllocsPerRun(200, func() { w.playout(pol, game) }); allocs != 0 {
+		t.Errorf("a playout allocates %g times", allocs)
+	}
+}
+
+func BenchmarkNRPA(b *testing.B) {
+	w := newTestWorker()
+
+	var blank policy
+	b.ReportAllocs()
+	for b.Loop() {
+		w.search(1, &blank) // 100 playouts and as many adaptations
 	}
 }

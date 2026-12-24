@@ -77,6 +77,19 @@ func (b Board) Clone() Board {
 	return board
 }
 
+// CopyTo copies the board into the storage of dst, which must have at least its
+// capacities, and returns the copy.
+func (b Board) CopyTo(dst Board) Board {
+	dst = dst[:len(b)]
+
+	for i, row := range b {
+		dst[i] = dst[i][:len(row)]
+		copy(dst[i], row)
+	}
+
+	return dst
+}
+
 // ColorTiles lists tiles grouped by colors.
 func (b Board) ColorTiles() ColorTiles {
 	tiles := make(taggedTiles, b.Len())

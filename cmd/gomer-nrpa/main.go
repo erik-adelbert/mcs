@@ -54,14 +54,14 @@ func main() {
 	search := mcs.NRPA{Level: *level, Iterations: *iters, Alpha: *alpha, PairsAfter: *pairs, Workers: *workers}
 
 	start := time.Now()
-	result := search.Search(mcs.GameState(b), *duration)
+	result, playouts := search.Search(mcs.GameState(b), *duration)
 	elapsed := time.Since(start)
 
 	save(result)
 
 	replay(writer, b, result)
 
-	writeln(writer, fmt.Sprintf("NRPA took %v value: %v", elapsed, result.Score()))
+	writeln(writer, fmt.Sprintf("NRPA took %v value: %v (%d playouts)", elapsed, result.Score(), playouts))
 	flush(writer)
 }
 
