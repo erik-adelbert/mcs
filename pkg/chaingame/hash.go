@@ -9,9 +9,13 @@ package chaingame
 // are computed instead of being stored.
 func (b Board) Hash(t Tile) (hash uint64) {
 	for _, x := range t {
-		hash ^= scramble(uint64(x.r)<<16 | uint64(x.c)<<8 | uint64(b[x.r][x.c]))
+		hash ^= cellHash(x, b[x.r][x.c])
 	}
 	return
+}
+
+func cellHash(x block, color Color) uint64 {
+	return scramble(uint64(x.r)<<16 | uint64(x.c)<<8 | uint64(color))
 }
 
 // scramble is the finalizer of SplitMix64.

@@ -109,6 +109,19 @@ func TestTiler_Tiles(t *testing.T) {
 				t.Fatalf("board #%d: %v has been changed to %v", n, before, after)
 			}
 
+			colors, hashes := tiler.Colors(), tiler.Hashes()
+			if len(colors) != len(tiles) || len(hashes) != len(tiles) {
+				t.Fatalf("board #%d: %d tiles, %d colors, %d hashes", n, len(tiles), len(colors), len(hashes))
+			}
+			for i, tile := range tiles {
+				if want := board[tile[0].r][tile[0].c]; colors[i] != want {
+					t.Fatalf("board #%d %v: %v is %v, got %v", n, board, tile, want, colors[i])
+				}
+				if want := board.Hash(tile); hashes[i] != want {
+					t.Fatalf("board #%d %v: hash of %v is %x, got %x", n, board, tile, want, hashes[i])
+				}
+			}
+
 			// Tiles are ordered by their first blocks, which come first on their boards.
 			last := -1
 			for _, tile := range tiles {

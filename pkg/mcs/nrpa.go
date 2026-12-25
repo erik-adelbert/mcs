@@ -178,7 +178,7 @@ type worker struct {
 	playouts int64
 
 	tiler   chaingame.Tiler
-	legal   chaingame.Tiles
+	legal   []int // indexes of the tiles which can be played
 	weights []float64
 	deltas  []float64
 }
@@ -256,7 +256,8 @@ func (w *worker) playout(pol *policy, r *rollout) {
 	r.reset()
 
 	for {
-		w.selectLegal(board, w.tiler.Tiles(board), len(r.chosen))
+		tiles := w.tiler.Tiles(board)
+		w.selectLegal(tiles, w.tiler.Colors(), len(r.chosen))
 		if len(w.legal) == 0 {
 			break
 		}
@@ -264,8 +265,9 @@ func (w *worker) playout(pol *policy, r *rollout) {
 		w.weights = w.weights[:0]
 
 		sum := 0.0
-		for _, tile := range w.legal {
-			code := moveCode(board, tile)
+		hashes := w.tiler.Hashes()
+		for _, k := range w.legal {
+			code := max(hashes[k], 1) // 0 is reserved by the policy
 			r.codes = append(r.codes, code)
 
 			sum += math.Exp(pol.weight(code))
@@ -277,7 +279,7 @@ func (w *worker) playout(pol *policy, r *rollout) {
 		i = min(i, len(w.legal)-1)
 
 		// The tile belongs to the tiler: its blocks are copied before the next ply.
-		tile := w.legal[i]
+		tile := tiles[w.legal[i]]
 		r.blocks = append(r.blocks, tile...)
 		r.ends = append(r.ends, len(r.blocks))
 		r.chosen = append(r.chosen, i)
@@ -300,37 +302,28 @@ func (w *worker) playout(pol *policy, r *rollout) {
 	w.playouts++
 }
 
-// moveCode identifies a move for the policy. 0 is reserved.
-func moveCode(board chaingame.Board, tile chaingame.Tile) uint64 {
-	if code := board.Hash(tile); code != 0 {
-		return code
-	}
-	return 1
-}
-
-func tileColor(board chaingame.Board, tile chaingame.Tile) chaingame.Color {
-	return board[tile[0].Row()][tile[0].Column()]
-}
-
-// selectLegal applies the taboo color rule to the tiles of a position.
-func (w *worker) selectLegal(board chaingame.Board, tiles chaingame.Tiles, ply int) {
+// selectLegal applies the taboo color rule to the tiles of a position: it lists
+// the indexes of the ones which can be played.
+func (w *worker) selectLegal(tiles chaingame.Tiles, colors []chaingame.Color, ply int) {
 	taboos := 0
-	for _, tile := range tiles {
-		if tileColor(board, tile) == w.taboo {
+	for _, color := range colors {
+		if color == w.taboo {
 			taboos++
 		}
 	}
 
 	w.legal = w.legal[:0]
-	for _, tile := range tiles {
+	for i, tile := range tiles {
 		// Once the taboo color is down to a single tile, it's free to go.
-		if taboos > 1 && tileColor(board, tile) == w.taboo && (len(tile) != 2 || ply <= w.PairsAfter) {
+		if taboos > 1 && colors[i] == w.taboo && (len(tile) != 2 || ply <= w.PairsAfter) {
 			continue
 		}
-		w.legal = append(w.legal, tile)
+		w.legal = append(w.legal, i)
 	}
 
 	if len(w.legal) == 0 {
-		w.legal = append(w.legal, tiles...)
+		for i := range tiles {
+			w.legal = append(w.legal, i)
+		}
 	}
 }

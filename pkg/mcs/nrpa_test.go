@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"mcs/games/samegame"
+	"mcs/pkg/chaingame"
 )
 
 func TestPolicy(t *testing.T) {
@@ -97,7 +98,14 @@ func testNRPA(t *testing.T, search NRPA, board samegame.SameBoard) {
 
 func newTestWorker() *worker {
 	board := samegame.NewSameBoard(15, 15)
-	board.Randomize(1, 2, 3, 4, 5)
+
+	// Always the same board, to compare benchmarks.
+	rng := rand.New(rand.NewSource(1))
+	for _, row := range board.Board {
+		for j := range row {
+			row[j] = chaingame.Color(1 + rng.Intn(5))
+		}
+	}
 
 	s := &searcher{NRPA: NRPA{Level: 1, Iterations: 100, Alpha: 1, PairsAfter: 10}, start: board.Board, taboo: 1}
 	s.bound.Store(math.Float64bits(math.Inf(-1)))
