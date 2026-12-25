@@ -1,6 +1,7 @@
 package chaingame
 
 import (
+	"fmt"
 	"math"
 	"math/rand"
 	"reflect"
@@ -95,8 +96,38 @@ func TestTiler_Tiles(t *testing.T) {
 
 	for n := range 2000 {
 		board := randomBoard(rng)
-		if got, want := canonical(tiler.Tiles(board)), canonical(floodFill(board)); !reflect.DeepEqual(got, want) {
-			t.Fatalf("board #%d %v:\nwanted %v\ngot    %v", n, board, want, got)
+
+		// Every position of a game, down to its end.
+		for {
+			before := fmt.Sprint(rows(board))
+			tiles := tiler.Tiles(board)
+
+			if got, want := canonical(tiles), canonical(floodFill(board)); !reflect.DeepEqual(got, want) {
+				t.Fatalf("board #%d %v:\nwanted %v\ngot    %v", n, board, want, got)
+			}
+			if after := fmt.Sprint(rows(board)); after != before {
+				t.Fatalf("board #%d: %v has been changed to %v", n, before, after)
+			}
+
+			// Tiles are ordered by their first blocks, which come first on their boards.
+			last := -1
+			for _, tile := range tiles {
+				first := int(tile[0].r)<<8 | int(tile[0].c)
+				for _, x := range tile {
+					if int(x.r)<<8|int(x.c) < first {
+						t.Fatalf("board #%d %v: %v doesn't start with its first block", n, board, tile)
+					}
+				}
+				if first <= last {
+					t.Fatalf("board #%d %v: tiles are out of order: %v", n, board, tiles)
+				}
+				last = first
+			}
+
+			if len(tiles) == 0 {
+				break
+			}
+			board = board.Remove(tiles[rng.Intn(len(tiles))])
 		}
 	}
 }

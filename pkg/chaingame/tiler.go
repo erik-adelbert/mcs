@@ -9,18 +9,13 @@ import (
 	"math/rand"
 )
 
-// A Tiler picks tiles from boards, labeling them in a Hoshen–Kopelman manner
-// like Board.ColorTiles does. It only labels the tiles of the color to be
-// played and reuses its buffers from one board to the next, which suits the
-// inner loop of playouts. The zero value is ready to use. A Tiler must not be
-// shared between goroutines.
+// A Tiler picks tiles from boards by flood filling them. It can stick to the
+// tiles of the color to be played and reuses its buffers from one board to the
+// next, which suits the inner loop of playouts. The zero value is ready to use.
+// A Tiler must not be shared between goroutines.
 type Tiler struct {
-	labels []int // label of each cell, 0 when not of the labeled color
-	parent []int // union-find forest of the labels
-	size   []int // number of blocks of each tile
-	end    []int // where the next block of each tile goes
-
-	blocks []block // storage of all the tiles
+	grid   []Color // copy of the board inside empty margins, emptied by the fills
+	blocks []block // storage of all the tiles, and queue of the fills
 	tiles  Tiles
 }
 
@@ -67,102 +62,86 @@ func playable(b Board) (colors uint) {
 	return
 }
 
-// colorTiles lists the tiles of a color, or of every color with AllColors.
+// colorTiles lists the tiles of a color, or of every color with AllColors, in
+// the order of their first blocks, row after row.
 func (t *Tiler) colorTiles(b Board, color Color) Tiles {
-	t.grow(b.Len())
-	t.collect(b, t.label(b, color))
-
-	return t.tiles
-}
-
-func (t *Tiler) grow(n int) {
-	if n <= len(t.labels) {
-		return
-	}
-	t.labels = make([]int, n)
-	t.parent = make([]int, n+1)
-	t.size = make([]int, n+1)
-	t.end = make([]int, n+1)
-	t.blocks = make([]block, n)
-}
-
-// label flags every block of a color, or of every color with AllColors, with the
-// label of its tile and returns the number of labels used.
-func (t *Tiler) label(b Board, color Color) (labels int) {
 	h, w := b.Dims()
 
-	for r := range h {
-		for c := range w {
-			i, own := r*w+c, b[r][c]
+	// Rows are stored 2^shift cells apart, which leaves at least one empty cell
+	// between two of them, and between empty rows: a cell is compared with its
+	// four neighbors without checking where it stands.
+	shift := bits.Len(uint(w))
+	stride := 1 << shift
 
+	if n := (h + 2) * stride; n > len(t.grid) {
+		t.grid = make([]Color, n)
+	}
+	if h*w > len(t.blocks) {
+		t.blocks = make([]block, h*w)
+	}
+
+	grid := t.grid[:(h+2)*stride]
+	clear(grid)
+	for r, row := range b {
+		copy(grid[(r+1)<<shift:], row)
+	}
+
+	blocks, n := t.blocks, 0
+	t.tiles = t.tiles[:0]
+
+	for r := range h {
+		base := (r + 1) << shift
+
+		for c := range w {
+			i := base + c
+
+			own := grid[i]
 			if own == NoColor || (color != AllColors && own != color) {
-				t.labels[i] = 0
 				continue
 			}
 
-			north := r > 0 && b[r-1][c] == own
-			west := c > 0 && b[r][c-1] == own
-
-			switch {
-			case north && west:
-				x, y := t.find(t.labels[i-w]), t.find(t.labels[i-1])
-				x, y = min(x, y), max(x, y)
-				t.parent[y] = x
-				t.labels[i] = x
-			case north:
-				t.labels[i] = t.labels[i-w]
-			case west:
-				t.labels[i] = t.labels[i-1]
-			default:
-				labels++
-				t.parent[labels] = labels
-				t.labels[i] = labels
+			// The tiles of the cells above and on the left have been emptied
+			// already: this one can only go on eastward or southward.
+			if grid[i+1] != own && grid[i+stride] != own {
+				continue // a lone block
 			}
-		}
-	}
-	return
-}
 
-// find implements union-find with path halving.
-func (t *Tiler) find(x int) int {
-	for t.parent[x] != x {
-		t.parent[x] = t.parent[t.parent[x]]
-		x = t.parent[x]
-	}
-	return x
-}
+			// The blocks of the tile are queued as they are reached and emptied
+			// at once, not to be reached twice.
+			start := n
+			grid[i] = NoColor
+			blocks[n] = newBlock(r, c)
+			n++
 
-// collect stores the blocks of each tile contiguously, then lists the tiles of
-// at least two blocks.
-func (t *Tiler) collect(b Board, labels int) {
-	h, w := b.Dims()
-	cells := t.labels[:h*w]
+			for head := start; head < n; head++ {
+				x := blocks[head]
+				j := (int(x.r)+1)<<shift + int(x.c)
 
-	clear(t.size[:labels+1])
-	for i, label := range cells {
-		if label != 0 {
-			cells[i] = t.find(label)
-			t.size[cells[i]]++
-		}
-	}
+				if grid[j-stride] == own {
+					grid[j-stride] = NoColor
+					blocks[n] = block{x.r - 1, x.c}
+					n++
+				}
+				if grid[j-1] == own {
+					grid[j-1] = NoColor
+					blocks[n] = block{x.r, x.c - 1}
+					n++
+				}
+				if grid[j+1] == own {
+					grid[j+1] = NoColor
+					blocks[n] = block{x.r, x.c + 1}
+					n++
+				}
+				if grid[j+stride] == own {
+					grid[j+stride] = NoColor
+					blocks[n] = block{x.r + 1, x.c}
+					n++
+				}
+			}
 
-	next := 0
-	for label := 1; label <= labels; label++ {
-		t.end[label] = next
-		next += t.size[label]
-	}
-
-	for i, label := range cells {
-		if label != 0 {
-			t.blocks[t.end[label]] = newBlock(i/w, i%w)
-			t.end[label]++
+			t.tiles = append(t.tiles, Tile(blocks[start:n:n]))
 		}
 	}
 
-	t.tiles = t.tiles[:0]
-	for label := 1; label <= labels; label++ {
-		if size, end := t.size[label], t.end[label]; size > 1 {
-			t.tiles = append(t.tiles, Tile(t.blocks[end-size:end:end]))
-		}
-	}
+	return t.tiles
 }
