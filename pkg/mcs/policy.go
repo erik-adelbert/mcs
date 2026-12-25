@@ -69,6 +69,13 @@ func (p *policy) grow() {
 	}
 }
 
+// clear forgets all the weights and keeps the storage.
+func (p *policy) clear() {
+	clear(p.codes)
+	clear(p.weights)
+	p.used = 0
+}
+
 // copyFrom makes p an independent copy of src, reusing its storage.
 func (p *policy) copyFrom(src *policy) {
 	p.codes = append(p.codes[:0], src.codes...)

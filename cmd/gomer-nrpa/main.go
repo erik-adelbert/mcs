@@ -31,7 +31,8 @@ var (
 	iters     = flag.Int("n", 100, "iterations per level")
 	alpha     = flag.Float64("alpha", 1, "learning rate")
 	pairs     = flag.Int("pairs", 10, "moves after which pairs of the taboo color are allowed")
-	workers   = flag.Int("workers", runtime.NumCPU(), "independent searches run side by side")
+	workers   = flag.Int("workers", runtime.NumCPU(), "searches run side by side")
+	share     = flag.Bool("share", false, "make the workers serve a single search instead of one each")
 )
 
 func main() {
@@ -51,7 +52,7 @@ func main() {
 	writeln(writer, b.String())
 	flush(writer)
 
-	search := mcs.NRPA{Level: *level, Iterations: *iters, Alpha: *alpha, PairsAfter: *pairs, Workers: *workers}
+	search := mcs.NRPA{Level: *level, Iterations: *iters, Alpha: *alpha, PairsAfter: *pairs, Workers: *workers, Shared: *share}
 
 	start := time.Now()
 	result, playouts := search.Search(mcs.GameState(b), *duration)

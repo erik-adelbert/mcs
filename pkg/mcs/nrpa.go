@@ -30,7 +30,12 @@ type NRPA struct {
 	// played when there's nothing else, except pairs after PairsAfter moves.
 	PairsAfter int
 
-	Workers int // independent searches run side by side
+	Workers int // searches run side by side
+
+	// When Shared, the workers serve a single search: they run its iterations
+	// side by side and adapt the same policy. Otherwise each worker runs its own
+	// searches.
+	Shared bool
 }
 
 // rollout is a game, with what's needed to learn from it. Everything is stored
@@ -76,11 +81,22 @@ type searcher struct {
 	mutex    sync.Mutex
 	best     Decision
 	playouts int64
+
+	shared sharedSearch // protected by mutex
+}
+
+// sharedSearch is the top level of a search served by all the workers.
+type sharedSearch struct {
+	policy     policy
+	best       rollout
+	iterations int // completed so far
+	generation int // incremented each time the search starts over
+	deltas     []float64
 }
 
 // Search plays games from the initial state until the duration has elapsed and
-// returns the best one with the number of games played. Each worker runs
-// searches one after the other, each starting from a blank policy.
+// returns the best one with the number of games played. Searches are run one
+// after the other, each starting from a blank policy.
 func (n NRPA) Search(initial GameState, duration time.Duration) (Decision, int64) {
 	done := make(chan struct{})
 	time.AfterFunc(duration, func() { close(done) })
@@ -110,7 +126,11 @@ func (n NRPA) Search(initial GameState, duration time.Duration) (Decision, int64
 			// At least one game, however short the duration.
 			var blank policy
 			for first := true; first || !s.over(); first = false {
-				w.search(s.Level, &blank)
+				if s.Shared && s.Level > 0 {
+					w.serve()
+				} else {
+					w.search(s.Level, &blank)
+				}
 			}
 
 			s.mutex.Lock()
@@ -191,6 +211,42 @@ func (w *worker) search(level int, parent *policy) *rollout {
 	}
 
 	return best
+}
+
+// serve runs one iteration of the shared search: a search one level below the
+// top, from a copy of the shared policy, which is then adapted toward the best
+// game of the shared search. The other workers adapt it in the meantime, so the
+// copy lags behind by a few iterations.
+func (w *worker) serve() {
+	s, top := w.searcher, &w.policies[w.Level]
+
+	s.mutex.Lock()
+	generation := s.shared.generation
+	top.copyFrom(&s.shared.policy)
+	s.mutex.Unlock()
+
+	r := w.search(w.Level-1, top)
+
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+
+	shared := &s.shared
+	if generation != shared.generation {
+		return // the search has started over since
+	}
+
+	if !shared.best.played || r.score >= shared.best.score {
+		shared.best, *r = *r, shared.best // keep the game, hand the buffers over
+	}
+	shared.deltas = shared.policy.adapt(&shared.best, w.Alpha, shared.deltas)
+
+	if shared.iterations++; shared.iterations >= w.Iterations {
+		// Start over from a blank policy.
+		shared.policy.clear()
+		shared.best.played = false
+		shared.iterations = 0
+		shared.generation++
+	}
 }
 
 // playout plays a game to its end, drawing each move with a probability

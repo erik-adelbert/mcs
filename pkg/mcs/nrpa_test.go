@@ -29,6 +29,11 @@ func TestPolicy(t *testing.T) {
 
 	clone.copyFrom(&pol)
 	pol.add(7, 1000)
+	pol.clear()
+
+	if pol.used != 0 || pol.weight(7) != 0 {
+		t.Errorf("a cleared policy should be blank")
+	}
 
 	if clone.used != len(want) {
 		t.Errorf("wanted %d codes, got %d", len(want), clone.used)
@@ -60,14 +65,19 @@ func TestNRPA_Search(t *testing.T) {
 	board := samegame.NewSameBoard(4, 4)
 	board.Load([]string{"RRGB", "BGBG", "GGRR", "BRBB"})
 
-	search := NRPA{Level: 2, Iterations: 10, Alpha: 1, PairsAfter: 10, Workers: 3}
+	for _, shared := range []bool{false, true} {
+		search := NRPA{Level: 2, Iterations: 10, Alpha: 1, PairsAfter: 10, Workers: 3, Shared: shared}
+		testNRPA(t, search, board)
+	}
+}
 
+func testNRPA(t *testing.T, search NRPA, board samegame.SameBoard) {
 	for _, duration := range []time.Duration{0, 50 * time.Millisecond} {
 		initial := GameState(board).Clone()
 		game, playouts := search.Search(initial, duration)
 
 		if playouts < int64(search.Workers) {
-			t.Errorf("%v: every worker should play, got %d games", duration, playouts)
+			t.Errorf("%v shared %v: every worker should play, got %d games", duration, search.Shared, playouts)
 		}
 
 		state, score := initial.Clone(), 0.0
