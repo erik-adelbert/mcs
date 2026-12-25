@@ -3,6 +3,7 @@ package mcs
 import (
 	"math"
 	"math/rand"
+	"slices"
 	"testing"
 	"time"
 
@@ -50,12 +51,56 @@ func TestPolicy_adapt(t *testing.T) {
 	var pol policy
 
 	// One ply of four moves, then one of two sharing a code with the first.
-	game := rollout{codes: []uint64{1, 2, 3, 4, 3, 5}, starts: []int{0, 4, 6}, chosen: []int{2, 1}}
+	game := rollout{codes: []uint64{1, 2, 3, 4, 3, 5}, starts: []int{0, 4, 6}, chosen: []int{2, 1}, biases: make([]float64, 6)}
 	pol.adapt(&game, 1, nil)
 
 	for code, want := range map[uint64]float64{1: -0.25, 2: -0.25, 3: 0.75 - 0.5, 4: -0.25, 5: 0.5} {
 		if got := pol.weight(code); math.Abs(got-want) > 1e-9 {
 			t.Errorf("code %d: wanted %g, got %g", code, want, got)
+		}
+	}
+}
+
+// A bias changes the probability of a move, hence what's learned.
+func TestPolicy_adaptBiased(t *testing.T) {
+	var pol policy
+
+	// The second move is three times less likely than the first one.
+	game := rollout{codes: []uint64{1, 2}, starts: []int{0, 2}, chosen: []int{0}, biases: []float64{0, -math.Log(3)}}
+	pol.adapt(&game, 1, nil)
+
+	for code, want := range map[uint64]float64{1: 0.25, 2: -0.25} {
+		if got := pol.weight(code); math.Abs(got-want) > 1e-9 {
+			t.Errorf("code %d: wanted %g, got %g", code, want, got)
+		}
+	}
+}
+
+// The taboo rule removes tiles, or lowers their weights.
+func TestWorker_selectLegal(t *testing.T) {
+	board := samegame.NewSameBoard(2, 6)
+	board.Load([]string{"RRGRRB", "GGGRBB"}) // tiles: RR, GGGG, RRR, BBB
+
+	var tiler chaingame.Tiler
+	tiles := tiler.Tiles(board.Board)
+
+	for _, c := range []struct {
+		penalty float64
+		ply     int
+		legal   []int
+		biases  []float64
+	}{
+		{math.Inf(1), 0, []int{1, 3}, []float64{0, 0}},
+		{math.Inf(1), 11, []int{0, 1, 3}, []float64{0, 0, 0}}, // the pair is allowed
+		{2, 0, []int{0, 1, 2, 3}, []float64{-2, 0, -2, 0}},
+		{2, 11, []int{0, 1, 2, 3}, []float64{0, 0, -2, 0}},
+		{0, 0, []int{0, 1, 2, 3}, []float64{0, 0, 0, 0}},
+	} {
+		w := worker{searcher: &searcher{NRPA: NRPA{PairsAfter: 10, Penalty: c.penalty}, taboo: chaingame.Red}}
+		w.selectLegal(tiles, tiler.Colors(), c.ply)
+
+		if !slices.Equal(w.legal, c.legal) || !slices.Equal(w.biases, c.biases) {
+			t.Errorf("penalty %g, ply %d: wanted %v %v, got %v %v", c.penalty, c.ply, c.legal, c.biases, w.legal, w.biases)
 		}
 	}
 }
@@ -67,8 +112,10 @@ func TestNRPA_Search(t *testing.T) {
 	board.Load([]string{"RRGB", "BGBG", "GGRR", "BRBB"})
 
 	for _, shared := range []bool{false, true} {
-		search := NRPA{Level: 2, Iterations: 10, Alpha: 1, PairsAfter: 10, Workers: 3, Shared: shared}
-		testNRPA(t, search, board)
+		for _, penalty := range []float64{math.Inf(1), 2} {
+			search := NRPA{Level: 2, Iterations: 10, Alpha: 1, PairsAfter: 10, Penalty: penalty, Workers: 3, Shared: shared}
+			testNRPA(t, search, board)
+		}
 	}
 }
 
@@ -107,7 +154,7 @@ func newTestWorker() *worker {
 		}
 	}
 
-	s := &searcher{NRPA: NRPA{Level: 1, Iterations: 100, Alpha: 1, PairsAfter: 10}, start: board.Board, taboo: 1}
+	s := &searcher{NRPA: NRPA{Level: 1, Iterations: 100, Alpha: 1, PairsAfter: 10, Penalty: math.Inf(1)}, start: board.Board, taboo: 1}
 	s.bound.Store(math.Float64bits(math.Inf(-1)))
 
 	return &worker{searcher: s, board: s.start.Clone(), rollouts: make([]rollout, 2), policies: make([]policy, 2)}

@@ -30,6 +30,11 @@ type NRPA struct {
 	// played when there's nothing else, except pairs after PairsAfter moves.
 	PairsAfter int
 
+	// Penalty is what this rule takes from the weights of the tiles it forbids.
+	// With +Inf they are removed, with less the search can learn to play them
+	// anyway, and with 0 there's no rule.
+	Penalty float64
+
 	Workers int // searches run side by side
 
 	// When Shared, the workers serve a single search: they run its iterations
@@ -50,12 +55,15 @@ type rollout struct {
 	codes  []uint64 // codes of the legal moves, one ply after the other
 	starts []int    // start of each ply in codes, and the end of the last one
 	chosen []int    // index of the move played at each ply, among its legal ones
+
+	biases []float64 // what the taboo rule adds to the weight of each legal move
 }
 
 func (r *rollout) reset() {
 	r.played, r.score = false, 0
 	r.blocks, r.ends = r.blocks[:0], r.ends[:0]
 	r.codes, r.starts, r.chosen = r.codes[:0], append(r.starts[:0], 0), r.chosen[:0]
+	r.biases = r.biases[:0]
 }
 
 // moves returns an independent copy of the moves of the game.
@@ -178,7 +186,8 @@ type worker struct {
 	playouts int64
 
 	tiler   chaingame.Tiler
-	legal   []int // indexes of the tiles which can be played
+	legal   []int     // indexes of the tiles which can be played
+	biases  []float64 // what the taboo rule adds to their weights
 	weights []float64
 	deltas  []float64
 }
@@ -266,14 +275,15 @@ func (w *worker) playout(pol *policy, r *rollout) {
 
 		sum := 0.0
 		hashes := w.tiler.Hashes()
-		for _, k := range w.legal {
+		for n, k := range w.legal {
 			code := max(hashes[k], 1) // 0 is reserved by the policy
 			r.codes = append(r.codes, code)
 
-			sum += math.Exp(pol.weight(code))
+			sum += math.Exp(pol.weight(code) + w.biases[n])
 			w.weights = append(w.weights, sum)
 		}
 		r.starts = append(r.starts, len(r.codes))
+		r.biases = append(r.biases, w.biases...)
 
 		i, _ := slices.BinarySearch(w.weights, rand.Float64()*sum)
 		i = min(i, len(w.legal)-1)
@@ -303,7 +313,8 @@ func (w *worker) playout(pol *policy, r *rollout) {
 }
 
 // selectLegal applies the taboo color rule to the tiles of a position: it lists
-// the indexes of the ones which can be played.
+// the indexes of the ones which can be played, and what the rule adds to their
+// weights.
 func (w *worker) selectLegal(tiles chaingame.Tiles, colors []chaingame.Color, ply int) {
 	taboos := 0
 	for _, color := range colors {
@@ -312,18 +323,26 @@ func (w *worker) selectLegal(tiles chaingame.Tiles, colors []chaingame.Color, pl
 		}
 	}
 
-	w.legal = w.legal[:0]
+	removed := math.IsInf(w.Penalty, 1)
+
+	w.legal, w.biases = w.legal[:0], w.biases[:0]
 	for i, tile := range tiles {
+		bias := 0.0
+
 		// Once the taboo color is down to a single tile, it's free to go.
 		if taboos > 1 && colors[i] == w.taboo && (len(tile) != 2 || ply <= w.PairsAfter) {
-			continue
+			if removed {
+				continue
+			}
+			bias = -w.Penalty
 		}
-		w.legal = append(w.legal, i)
+
+		w.legal, w.biases = append(w.legal, i), append(w.biases, bias)
 	}
 
 	if len(w.legal) == 0 {
 		for i := range tiles {
-			w.legal = append(w.legal, i)
+			w.legal, w.biases = append(w.legal, i), append(w.biases, 0)
 		}
 	}
 }

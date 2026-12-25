@@ -84,8 +84,9 @@ func (p *policy) copyFrom(src *policy) {
 }
 
 // adapt raises the weights of the moves of a game and lowers the weights of
-// their alternatives in proportion to their probabilities. Deltas is a buffer,
-// it's returned for the next call.
+// their alternatives in proportion to their probabilities, which take the
+// biases of the moves into account. Deltas is a buffer, it's returned for the
+// next call.
 func (p *policy) adapt(r *rollout, alpha float64, deltas []float64) []float64 {
 	deltas = deltas[:0]
 
@@ -94,8 +95,8 @@ func (p *policy) adapt(r *rollout, alpha float64, deltas []float64) []float64 {
 		first := len(deltas)
 
 		sum := 0.0
-		for _, code := range r.codes[r.starts[ply]:r.starts[ply+1]] {
-			e := math.Exp(p.weight(code))
+		for i := r.starts[ply]; i < r.starts[ply+1]; i++ {
+			e := math.Exp(p.weight(r.codes[i]) + r.biases[i])
 			deltas = append(deltas, e)
 			sum += e
 		}
