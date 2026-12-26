@@ -1,0 +1,184 @@
+package mcs
+
+import (
+	"math"
+	"math/rand"
+	"slices"
+	"testing"
+	"time"
+
+	"mcs/games/samegame"
+	"mcs/pkg/chaingame"
+)
+
+func TestPolicy(t *testing.T) {
+	var pol, clone policy
+
+	if pol.weight(42) != 0 {
+		t.Fatalf("an unknown code should weigh 0")
+	}
+
+	rng := rand.New(rand.NewSource(1))
+	want := make(map[uint64]float64)
+	for range 20000 { // enough to grow several times
+		code, delta := rng.Uint64()|1, rng.Float64()
+		if rng.Intn(4) == 0 {
+			code = uint64(rng.Intn(100)) + 1 // codes met again, and clustered
+		}
+		pol.add(code, delta)
+		want[code] += delta
+	}
+
+	clone.copyFrom(&pol)
+	pol.add(7, 1000)
+	pol.clear()
+
+	if pol.used != 0 || pol.weight(7) != 0 {
+		t.Errorf("a cleared policy should be blank")
+	}
+
+	if clone.used != len(want) {
+		t.Errorf("wanted %d codes, got %d", len(want), clone.used)
+	}
+	for code, weight := range want {
+		if got := clone.weight(code); got != weight {
+			t.Fatalf("code %d: wanted %g, got %g", code, weight, got)
+		}
+	}
+}
+
+func TestPolicy_adapt(t *testing.T) {
+	var pol policy
+
+	// One ply of four moves, then one of two sharing a code with the first.
+	game := rollout{codes: []uint64{1, 2, 3, 4, 3, 5}, starts: []int{0, 4, 6}, chosen: []int{2, 1}, biases: make([]float64, 6)}
+	pol.adapt(&game, 1, nil)
+
+	for code, want := range map[uint64]float64{1: -0.25, 2: -0.25, 3: 0.75 - 0.5, 4: -0.25, 5: 0.5} {
+		if got := pol.weight(code); math.Abs(got-want) > 1e-9 {
+			t.Errorf("code %d: wanted %g, got %g", code, want, got)
+		}
+	}
+}
+
+// A bias changes the probability of a move, hence what's learned.
+func TestPolicy_adaptBiased(t *testing.T) {
+	var pol policy
+
+	// The second move is three times less likely than the first one.
+	game := rollout{codes: []uint64{1, 2}, starts: []int{0, 2}, chosen: []int{0}, biases: []float64{0, -math.Log(3)}}
+	pol.adapt(&game, 1, nil)
+
+	for code, want := range map[uint64]float64{1: 0.25, 2: -0.25} {
+		if got := pol.weight(code); math.Abs(got-want) > 1e-9 {
+			t.Errorf("code %d: wanted %g, got %g", code, want, got)
+		}
+	}
+}
+
+// The taboo rule removes tiles, or lowers their weights.
+func TestWorker_selectLegal(t *testing.T) {
+	board := samegame.NewSameBoard(2, 6)
+	board.Load([]string{"RRGRRB", "GGGRBB"}) // tiles: RR, GGGG, RRR, BBB
+
+	var tiler chaingame.Tiler
+	tiles := tiler.Tiles(board.Board)
+
+	for _, c := range []struct {
+		penalty float64
+		ply     int
+		legal   []int
+		biases  []float64
+	}{
+		{math.Inf(1), 0, []int{1, 3}, []float64{0, 0}},
+		{math.Inf(1), 11, []int{0, 1, 3}, []float64{0, 0, 0}}, // the pair is allowed
+		{2, 0, []int{0, 1, 2, 3}, []float64{-2, 0, -2, 0}},
+		{2, 11, []int{0, 1, 2, 3}, []float64{0, 0, -2, 0}},
+		{0, 0, []int{0, 1, 2, 3}, []float64{0, 0, 0, 0}},
+	} {
+		w := worker{searcher: &searcher{NRPA: NRPA{PairsAfter: 10, Penalty: c.penalty}, taboo: chaingame.Red}}
+		w.selectLegal(tiles, tiler.Colors(), c.ply)
+
+		if !slices.Equal(w.legal, c.legal) || !slices.Equal(w.biases, c.biases) {
+			t.Errorf("penalty %g, ply %d: wanted %v %v, got %v %v", c.penalty, c.ply, c.legal, c.biases, w.legal, w.biases)
+		}
+	}
+}
+
+// The returned game must be playable to its end and worth the announced score,
+// even when there's no time to search.
+func TestNRPA_Search(t *testing.T) {
+	board := samegame.NewSameBoard(4, 4)
+	board.Load([]string{"RRGB", "BGBG", "GGRR", "BRBB"})
+
+	for _, shared := range []bool{false, true} {
+		for _, penalty := range []float64{math.Inf(1), 2} {
+			search := NRPA{Level: 2, Iterations: 10, Alpha: 1, PairsAfter: 10, Penalty: penalty, Workers: 3, Shared: shared}
+			testNRPA(t, search, board)
+		}
+	}
+}
+
+func testNRPA(t *testing.T, search NRPA, board samegame.SameBoard) {
+	for _, duration := range []time.Duration{0, 50 * time.Millisecond} {
+		initial := GameState(board).Clone()
+		game, playouts := search.Search(initial, duration)
+
+		if playouts < int64(search.Workers) {
+			t.Errorf("%v shared %v: every worker should play, got %d games", duration, search.Shared, playouts)
+		}
+
+		state, score := initial.Clone(), 0.0
+		for _, move := range game.Moves() {
+			score += Move(move).Score()
+			state = state.Play(Move(move))
+		}
+
+		if left := state.Moves().Len(); left != 0 {
+			t.Errorf("%v: the game isn't over, %d moves left", duration, left)
+		}
+		if score += state.Score(); score != game.Score() {
+			t.Errorf("%v: announced %g, replayed %g", duration, game.Score(), score)
+		}
+	}
+}
+
+func newTestWorker() *worker {
+	board := samegame.NewSameBoard(15, 15)
+
+	// Always the same board, to compare benchmarks.
+	rng := rand.New(rand.NewSource(1))
+	for _, row := range board.Board {
+		for j := range row {
+			row[j] = chaingame.Color(1 + rng.Intn(5))
+		}
+	}
+
+	s := &searcher{NRPA: NRPA{Level: 1, Iterations: 100, Alpha: 1, PairsAfter: 10, Penalty: math.Inf(1)}, start: board.Board, taboo: 1}
+	s.bound.Store(math.Float64bits(math.Inf(-1)))
+
+	return &worker{searcher: s, board: s.start.Clone(), rollouts: make([]rollout, 2), policies: make([]policy, 2)}
+}
+
+// Once the buffers have grown, playing doesn't allocate.
+func TestWorker_Allocations(t *testing.T) {
+	w := newTestWorker()
+
+	var blank policy
+	w.search(1, &blank) // grows the buffers
+
+	pol, game := &w.policies[1], &w.rollouts[0]
+	if allocs := testing.AllocsPerRun(200, func() { w.playout(pol, game) }); allocs != 0 {
+		t.Errorf("a playout allocates %g times", allocs)
+	}
+}
+
+func BenchmarkNRPA(b *testing.B) {
+	w := newTestWorker()
+
+	var blank policy
+	b.ReportAllocs()
+	for b.Loop() {
+		w.search(1, &blank) // 100 playouts and as many adaptations
+	}
+}

@@ -7,6 +7,7 @@ package chaingame
 import (
 	"fmt"
 	"math/rand"
+	"slices"
 	"strings"
 )
 
@@ -77,6 +78,19 @@ func (b Board) Clone() Board {
 	return board
 }
 
+// CopyTo copies the board into the storage of dst, which must have at least its
+// capacities, and returns the copy.
+func (b Board) CopyTo(dst Board) Board {
+	dst = dst[:len(b)]
+
+	for i, row := range b {
+		dst[i] = dst[i][:len(row)]
+		copy(dst[i], row)
+	}
+
+	return dst
+}
+
 // ColorTiles lists tiles grouped by colors.
 func (b Board) ColorTiles() ColorTiles {
 	tiles := make(taggedTiles, b.Len())
@@ -124,7 +138,6 @@ func (b Board) Load(buf []string) {
 		}
 	}
 
-	return
 }
 
 // Randomize a board with n colors :
@@ -159,9 +172,11 @@ func (b Board) Tiles() Tiles {
 }
 
 // Remove a tile from the board, in place and without allocating: the tile's
-// blocks are marked deleted, the remaining blocks fall down, empty columns are
-// closed and empty rows dropped. This emulates perfectly the physics of
-// clickomania.
+// blocks are deleted, the blocks above them fall down, empty columns are closed
+// and empty rows dropped. This emulates perfectly the physics of clickomania.
+//
+// Only the columns of the tile are looked at: the board must be settled, as a
+// full board and the boards returned by Remove are.
 func (b Board) Remove(t Tile) Board {
 	h, w := b.Dims()
 
@@ -169,37 +184,58 @@ func (b Board) Remove(t Tile) Board {
 		return nil
 	}
 
+	// A tile is connected: its columns are next to each other.
+	left, right := w, -1
 	for _, block := range t {
 		b[block.r][block.c] = NoColor
+		left, right = min(left, int(block.c)), max(right, int(block.c))
 	}
 
-	// Columns are compacted downward and, if needed, moved to the left.
-	width, top := 0, h // top is the first non empty row
-	for j := 0; j < w; j++ {
+	// The remaining blocks of these columns fall down.
+	emptied := false
+	for j := left; j <= right; j++ {
 		to := h - 1
 		for i := h - 1; i >= 0; i-- {
 			if color := b[i][j]; color != NoColor {
-				b[to][width] = color
+				if to != i {
+					b[to][j], b[i][j] = color, NoColor
+				}
 				to--
 			}
 		}
+		emptied = emptied || to == h-1
+	}
 
-		if to == h-1 { // Empty column
-			continue
+	// Empty columns are closed: the ones on their right move to the left.
+	width := w
+	if emptied {
+		width = left
+		for j := left; j < w; j++ {
+			if b[h-1][j] == NoColor {
+				continue
+			}
+			if width != j {
+				for i := range h {
+					b[i][width] = b[i][j]
+				}
+			}
+			width++
 		}
-
-		for i := to; i >= 0; i-- {
-			b[i][width] = NoColor
-		}
-
-		top = min(top, to+1)
-		width++
 	}
 
 	// Empty rows are dropped from the top, the storage is kept.
-	for i := 0; i < h-top; i++ {
-		copy(b[i][:width], b[i+top][:width])
-		b[i] = b[i][:width]
+	top := 0
+	for top < h && !slices.ContainsFunc(b[top][:width], func(c Color) bool { return c != NoColor }) {
+		top++
+	}
+
+	if top > 0 || width < w {
+		for i := 0; i < h-top; i++ {
+			if top > 0 {
+				copy(b[i][:width], b[i+top][:width])
+			}
+			b[i] = b[i][:width]
+		}
 	}
 
 	return b[:h-top]
@@ -209,7 +245,7 @@ func (b Board) Remove(t Tile) Board {
 func (b Board) String() string {
 	var sb strings.Builder
 
-	sb.WriteString(fmt.Sprintf("Board@%p\n", b))
+	fmt.Fprintf(&sb, "Board@%p\n", b)
 
 	if b.Len() == 0 {
 		sb.WriteString("Empty\n")

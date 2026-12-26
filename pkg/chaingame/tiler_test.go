@@ -1,6 +1,7 @@
 package chaingame
 
 import (
+	"fmt"
 	"math"
 	"math/rand"
 	"reflect"
@@ -86,5 +87,78 @@ func TestTiler_RandomTile(t *testing.T) {
 		if tile := tiler.RandomTile(over, NoColor); tile != nil {
 			t.Errorf("%q: there's no move, got %v", rows, tile)
 		}
+	}
+}
+
+func TestTiler_Tiles(t *testing.T) {
+	rng := rand.New(rand.NewSource(4))
+	var tiler Tiler
+
+	for n := range 2000 {
+		board := randomBoard(rng)
+
+		// Every position of a game, down to its end.
+		for {
+			before := fmt.Sprint(rows(board))
+			tiles := tiler.Tiles(board)
+
+			if got, want := canonical(tiles), canonical(floodFill(board)); !reflect.DeepEqual(got, want) {
+				t.Fatalf("board #%d %v:\nwanted %v\ngot    %v", n, board, want, got)
+			}
+			if after := fmt.Sprint(rows(board)); after != before {
+				t.Fatalf("board #%d: %v has been changed to %v", n, before, after)
+			}
+
+			colors, hashes := tiler.Colors(), tiler.Hashes()
+			if len(colors) != len(tiles) || len(hashes) != len(tiles) {
+				t.Fatalf("board #%d: %d tiles, %d colors, %d hashes", n, len(tiles), len(colors), len(hashes))
+			}
+			for i, tile := range tiles {
+				if want := board[tile[0].r][tile[0].c]; colors[i] != want {
+					t.Fatalf("board #%d %v: %v is %v, got %v", n, board, tile, want, colors[i])
+				}
+				if want := board.Hash(tile); hashes[i] != want {
+					t.Fatalf("board #%d %v: hash of %v is %x, got %x", n, board, tile, want, hashes[i])
+				}
+			}
+
+			// Tiles are ordered by their first blocks, which come first on their boards.
+			last := -1
+			for _, tile := range tiles {
+				first := int(tile[0].r)<<8 | int(tile[0].c)
+				for _, x := range tile {
+					if int(x.r)<<8|int(x.c) < first {
+						t.Fatalf("board #%d %v: %v doesn't start with its first block", n, board, tile)
+					}
+				}
+				if first <= last {
+					t.Fatalf("board #%d %v: tiles are out of order: %v", n, board, tiles)
+				}
+				last = first
+			}
+
+			if len(tiles) == 0 {
+				break
+			}
+			board = board.Remove(tiles[rng.Intn(len(tiles))])
+		}
+	}
+}
+
+// A hash depends on the cells and the color of a tile, not on their order.
+func TestBoard_Hash(t *testing.T) {
+	red, green := NewBoard(2, 2), NewBoard(2, 2)
+	red.Load([]string{"RR", "RR"})
+	green.Load([]string{"GG", "GG"})
+
+	tile := Tile{newBlock(0, 0), newBlock(0, 1)}
+	same := Tile{newBlock(0, 1), newBlock(0, 0)}
+	other := Tile{newBlock(1, 0), newBlock(1, 1)}
+
+	if red.Hash(tile) != red.Hash(same) {
+		t.Errorf("the order of blocks shouldn't matter")
+	}
+	if red.Hash(tile) == red.Hash(other) || red.Hash(tile) == green.Hash(tile) {
+		t.Errorf("cells and color should matter")
 	}
 }

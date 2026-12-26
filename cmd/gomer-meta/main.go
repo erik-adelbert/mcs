@@ -34,6 +34,7 @@ const (
 
 var (
 	input       = flag.String("f", "", "problem file")
+	solutions   = flag.String("save", "solutions", "directory of the best solutions, empty to disable")
 	duration    = flag.String("t", "", "timeout")
 	nodes       = flag.Int("nodes", mcs.MaxNodes, "maximum size of the search tree")
 	restarts    = flag.Int("restarts", mcs.Restarts, "number of searches, 0 to choose from the timeout")
@@ -89,6 +90,8 @@ func main() {
 		result := mcs.MetaSearch(root, policies, timeout)
 		elapsed := time.Since(start)
 
+		save(result)
+
 		replay(writer, b, result)
 
 		writeln(writer, fmt.Sprintf("Meta took %v value: %v (%d nodes)", elapsed, result.Score(), mcs.NodeCount()))
@@ -100,6 +103,20 @@ func main() {
 	}
 
 	//panic("Show stack")
+}
+
+// save keeps the solution if it's the best known one.
+func save(solution mcs.Decision) {
+	if *solutions == "" {
+		return
+	}
+
+	switch written, err := mcs.SaveBest(*solutions, *input, solution); {
+	case err != nil:
+		log.Printf("save: %v", err)
+	case written:
+		log.Printf("save: new best solution of %s: %g", *input, solution.Score())
+	}
 }
 
 func load(fname *string) (h, w int, board []string) {

@@ -1,0 +1,165 @@
+// Copyright 2018 Erik Adelbert. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+// gomer-nrpa solves a samegame problem with Nested Rollout Policy Adaptation.
+package main
+
+import (
+	"bufio"
+	"flag"
+	"fmt"
+	"log"
+	"os"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+
+	"mcs/games/samegame"
+	"mcs/pkg/chaingame"
+	"mcs/pkg/mcs"
+)
+
+const KB = 1024
+
+var (
+	input     = flag.String("f", "", "problem file")
+	solutions = flag.String("save", "solutions", "directory of the best solutions, empty to disable")
+	duration  = flag.Duration("t", time.Minute, "timeout")
+	level     = flag.Int("level", 4, "nesting level")
+	iters     = flag.Int("n", 100, "iterations per level")
+	alpha     = flag.Float64("alpha", 1, "learning rate")
+	pairs     = flag.Int("pairs", 10, "moves after which pairs of the taboo color are allowed")
+	taboo     = flag.String("taboo", "", "taboo color, one of RGYBVIO, instead of the most frequent one")
+	penalty   = flag.Float64("penalty", 4, "weight taken from the moves the taboo rule forbids: inf removes them, 0 allows them")
+	workers   = flag.Int("workers", runtime.NumCPU(), "searches run side by side")
+	share     = flag.Bool("share", true, "make the workers serve a single search, or one each with -share=false")
+)
+
+func main() {
+	flag.Parse()
+
+	if len(*input) == 0 {
+		fmt.Fprintln(os.Stderr, "no input file")
+		os.Exit(2)
+	}
+
+	writer := bufio.NewWriterSize(os.Stdout, 1*KB)
+
+	h, w, board := load(input)
+	b := samegame.NewSameBoard(h, w)
+	b.Load(board)
+
+	writeln(writer, b.String())
+	flush(writer)
+
+	search := mcs.NRPA{Level: *level, Iterations: *iters, Alpha: *alpha, PairsAfter: *pairs, Taboo: tabooColor(), Penalty: *penalty, Workers: *workers, Shared: *share}
+
+	start := time.Now()
+	result, playouts := search.Search(mcs.GameState(b), *duration)
+	elapsed := time.Since(start)
+
+	save(result)
+
+	replay(writer, b, result)
+
+	writeln(writer, fmt.Sprintf("NRPA took %v value: %v (%d playouts)", elapsed, result.Score(), playouts))
+	flush(writer)
+}
+
+// tabooColor reads the -taboo flag.
+func tabooColor() chaingame.Color {
+	if *taboo == "" {
+		return chaingame.NoColor
+	}
+
+	color := chaingame.NoColor
+	if len(*taboo) == 1 {
+		color = chaingame.NewColor(rune((*taboo)[0]))
+	}
+	if color == chaingame.NoColor {
+		fmt.Fprintf(os.Stderr, "unknown taboo color %q\n", *taboo)
+		os.Exit(2)
+	}
+	return color
+}
+
+// save keeps the solution if it's the best known one.
+func save(solution mcs.Decision) {
+	if *solutions == "" {
+		return
+	}
+
+	switch written, err := mcs.SaveBest(*solutions, *input, solution); {
+	case err != nil:
+		log.Printf("save: %v", err)
+	case written:
+		log.Printf("save: new best solution of %s: %g", *input, solution.Score())
+	}
+}
+
+func load(fname *string) (h, w int, board []string) {
+	file, err := os.Open(*fname)
+	if err != nil {
+		panic(err)
+	}
+
+	reader := bufio.NewReaderSize(file, 1*KB)
+
+	fields := strings.Split(readln(reader), " ")
+	h, w = atoi(fields[0]), atoi(fields[1])
+
+	board = make([]string, 0, h)
+	for i := 0; i < h; i++ {
+		board = append(board, readln(reader))
+	}
+
+	if err := file.Close(); err != nil {
+		panic(err)
+	}
+
+	return
+}
+
+func replay(writer *bufio.Writer, b samegame.SameBoard, solution mcs.Decision) {
+	moves := solution.Moves()
+	for i, tile := range moves {
+		color := b.TileColor(chaingame.Tile(tile))
+		b = b.Remove(chaingame.Tile(tile))
+
+		writeln(writer, fmt.Sprintf("\n#%d Removed: %s", i+1, color.AnsiColoredString(tile.String())))
+		writeln(writer, b.String())
+	}
+}
+
+func atoi(s string) int {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		panic(err)
+	}
+	return n
+}
+
+func readln(reader *bufio.Reader) string {
+	s, _, err := reader.ReadLine()
+	if err != nil {
+		panic(err)
+	}
+	return string(s)
+}
+
+func writeln(w *bufio.Writer, s string) {
+	if _, err := w.WriteString(s); err != nil {
+		panic(err)
+	}
+	if err := w.WriteByte('\n'); err != nil {
+		panic(err)
+	}
+}
+
+func flush(w *bufio.Writer) {
+	if err := w.Flush(); err != nil {
+		panic(err)
+	}
+}

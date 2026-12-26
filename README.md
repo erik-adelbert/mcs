@@ -74,6 +74,53 @@ SameGame using Monte-Carlo Tree Search_, KTH,
 Nested Monte-Carlo Search. Computing budgets and leftover penalties differ, so
 read these as reference points rather than a ranking.
 
+### Nested Rollout Policy Adaptation
+
+`gomer-nrpa` runs [NRPA](https://www.lamsade.dauphine.fr/~cazenave/papers/policyNRPA.pdf)
+instead, which learns a playout policy while it searches. Same boards, same
+machine, one run of 16mn per board, all boards cleared:
+
+| Run | Total |
+|---|---|
+| CMCT, 16 restarts | 74,448 |
+| NRPA, one search of level 3 per worker, taboo color banned | 81,246 |
+| NRPA, a single search of level 4, taboo color penalized (`ca80235`) | **84,410** |
+
+The last two runs also differ by the speed of the code, about five times faster
+in the last one. Its settings are now the defaults:
+
+```bash
+$ go run ./cmd/gomer-nrpa -t 16m -f assets/www.js-games.de/problem01.txt
+```
+
+| Board | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| NRPA, level 3 | 3141 | 3899 | 3491 | 4033 | 4333 | 4783 | 2789 | 3959 | 4949 | 3421 |
+| NRPA, level 4 | 3263 | 3985 | 3737 | 4065 | 4361 | 4909 | 2993 | 4515 | 5047 | 3795 |
+| Best found | 3387 | 4003 | 3757 | 4155 | 4361 | 4909 | 3395 | 4535 | 5047 | 3795 |
+
+| Board | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| NRPA, level 3 | 3239 | 3419 | 3141 | 3101 | 3281 | 5343 | 5097 | 5359 | 5285 | 5183 |
+| NRPA, level 4 | 3445 | 3503 | 3297 | 3153 | 3793 | 5495 | 5101 | 5419 | 5307 | 5227 |
+| Best found | 3539 | 3723 | 3681 | 3325 | 4205 | 5495 | 5101 | 5419 | 5307 | 5227 |
+
+The last row is the content of `solutions/`, 86,366 in total. It's the best of
+several runs, some with another taboo color: the search avoids playing the most
+frequent color, to clear it in one go at the end, but this isn't always the best
+one to keep, above all when several colors are as frequent. Use `-taboo` to
+choose it, for instance `-taboo V`.
+
+Runs still vary by up to 400 points on a single board. For reference,
+[Negrevergne and Cazenave](https://www.lamsade.dauphine.fr/~bnegrevergne/webpage/documents/2017_nrpa.pdf)
+report 83,050 with a distributed NRPA, in 2 hours per board on 160 cores.
+
+### Solutions
+
+The best solution found for each problem is kept in `solutions/`: the commands
+replace it when they find a better one. Use `-save` to choose another directory,
+or `-save ""` to disable this.
+
 See the [up to date documentation.](https://godoc.org/github.com/erik-adelbert/mcs/pkg/mcs)\
 See also the [Clickomania/Samegame boardgame engine documentation.](https://godoc.org/github.com/erik-adelbert/mcs/pkg/chaingame)
 
