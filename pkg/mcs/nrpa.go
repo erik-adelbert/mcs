@@ -26,9 +26,11 @@ type NRPA struct {
 	Iterations int     // iterations per level
 	Alpha      float64 // learning rate
 
-	// Tiles of the taboo color, the most frequent one at the start, are only
-	// played when there's nothing else, except pairs after PairsAfter moves.
+	// Tiles of the taboo color are only played when there's nothing else, except
+	// pairs after PairsAfter moves. It's the most frequent color at the start,
+	// the first one of them when several are, unless Taboo names another one.
 	PairsAfter int
+	Taboo      chaingame.Color
 
 	// Penalty is what this rule takes from the weights of the tiles it forbids.
 	// With +Inf they are removed, with less the search can learn to play them
@@ -119,6 +121,9 @@ func (n NRPA) Search(initial GameState, duration time.Duration) (Decision, int64
 		if count := board.Histogram[color]; count > max {
 			s.taboo, max = color, count
 		}
+	}
+	if n.Taboo != chaingame.NoColor {
+		s.taboo = n.Taboo
 	}
 
 	var wg sync.WaitGroup

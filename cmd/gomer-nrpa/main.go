@@ -32,6 +32,7 @@ var (
 	iters     = flag.Int("n", 100, "iterations per level")
 	alpha     = flag.Float64("alpha", 1, "learning rate")
 	pairs     = flag.Int("pairs", 10, "moves after which pairs of the taboo color are allowed")
+	taboo     = flag.String("taboo", "", "taboo color, one of RGYBVIO, instead of the most frequent one")
 	penalty   = flag.Float64("penalty", math.Inf(1), "weight taken from the moves the taboo rule forbids: inf removes them, 0 allows them")
 	workers   = flag.Int("workers", runtime.NumCPU(), "searches run side by side")
 	share     = flag.Bool("share", false, "make the workers serve a single search instead of one each")
@@ -54,7 +55,7 @@ func main() {
 	writeln(writer, b.String())
 	flush(writer)
 
-	search := mcs.NRPA{Level: *level, Iterations: *iters, Alpha: *alpha, PairsAfter: *pairs, Penalty: *penalty, Workers: *workers, Shared: *share}
+	search := mcs.NRPA{Level: *level, Iterations: *iters, Alpha: *alpha, PairsAfter: *pairs, Taboo: tabooColor(), Penalty: *penalty, Workers: *workers, Shared: *share}
 
 	start := time.Now()
 	result, playouts := search.Search(mcs.GameState(b), *duration)
@@ -66,6 +67,23 @@ func main() {
 
 	writeln(writer, fmt.Sprintf("NRPA took %v value: %v (%d playouts)", elapsed, result.Score(), playouts))
 	flush(writer)
+}
+
+// tabooColor reads the -taboo flag.
+func tabooColor() chaingame.Color {
+	if *taboo == "" {
+		return chaingame.NoColor
+	}
+
+	color := chaingame.NoColor
+	if len(*taboo) == 1 {
+		color = chaingame.NewColor(rune((*taboo)[0]))
+	}
+	if color == chaingame.NoColor {
+		fmt.Fprintf(os.Stderr, "unknown taboo color %q\n", *taboo)
+		os.Exit(2)
+	}
+	return color
 }
 
 // save keeps the solution if it's the best known one.
