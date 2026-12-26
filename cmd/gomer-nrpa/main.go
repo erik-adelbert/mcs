@@ -10,7 +10,6 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"math"
 	"os"
 	"runtime"
 	"strconv"
@@ -28,14 +27,14 @@ var (
 	input     = flag.String("f", "", "problem file")
 	solutions = flag.String("save", "solutions", "directory of the best solutions, empty to disable")
 	duration  = flag.Duration("t", time.Minute, "timeout")
-	level     = flag.Int("level", 3, "nesting level")
+	level     = flag.Int("level", 4, "nesting level")
 	iters     = flag.Int("n", 100, "iterations per level")
 	alpha     = flag.Float64("alpha", 1, "learning rate")
 	pairs     = flag.Int("pairs", 10, "moves after which pairs of the taboo color are allowed")
 	taboo     = flag.String("taboo", "", "taboo color, one of RGYBVIO, instead of the most frequent one")
-	penalty   = flag.Float64("penalty", math.Inf(1), "weight taken from the moves the taboo rule forbids: inf removes them, 0 allows them")
+	penalty   = flag.Float64("penalty", 4, "weight taken from the moves the taboo rule forbids: inf removes them, 0 allows them")
 	workers   = flag.Int("workers", runtime.NumCPU(), "searches run side by side")
-	share     = flag.Bool("share", false, "make the workers serve a single search instead of one each")
+	share     = flag.Bool("share", true, "make the workers serve a single search, or one each with -share=false")
 )
 
 func main() {
