@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"mcs/games/samegame"
 )
 
 // A stored solution is only replaced by a better one.
@@ -42,5 +45,38 @@ func TestSaveBest(t *testing.T) {
 	}
 	if written, err := SaveBest(dir, path, Decision{score: 1}); written || err == nil {
 		t.Errorf("another kind of file mustn't be overwritten")
+	}
+}
+
+// A stored solution is read back as it was, and only if it can be played.
+func TestLoadBest(t *testing.T) {
+	board := samegame.NewSameBoard(4, 4)
+	board.Load([]string{"RRGB", "BGBG", "GGRR", "BRBB"})
+	initial := GameState(board)
+
+	search := NRPA{Level: 1, Iterations: 10, Alpha: 1, PairsAfter: 10, Workers: 1}
+	game, _ := search.Search(initial.Clone(), 0*time.Second)
+
+	dir := t.TempDir()
+	if _, err := SaveBest(dir, "problem01.txt", game); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := LoadBest(dir, "problem01.txt", initial)
+	if err != nil || got.String() != game.String() {
+		t.Errorf("wanted %v, got %v (%v)", game, got, err)
+	}
+
+	for name, text := range map[string]string{
+		"score": strings.Replace(game.String(), "score: ", "score: 1", 1),
+		"move":  "score: 1000\n 0: (0,0){3}\n",
+		"block": "score: 1000\n 0: (9,9){2}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadBest(dir, name, initial); err == nil {
+			t.Errorf("wrong %s: wanted an error", name)
+		}
 	}
 }

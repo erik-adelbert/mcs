@@ -171,6 +171,18 @@ func (b Board) Tiles() Tiles {
 	return tiles.List(b)
 }
 
+// TileAt returns the tile of a block, nil if there's none.
+func (b Board) TileAt(r, c int) Tile {
+	for _, tile := range b.Tiles() {
+		for _, block := range tile {
+			if int(block.r) == r && int(block.c) == c {
+				return tile
+			}
+		}
+	}
+	return nil
+}
+
 // Remove a tile from the board, in place and without allocating: the tile's
 // blocks are deleted, the blocks above them fall down, empty columns are closed
 // and empty rows dropped. This emulates perfectly the physics of clickomania.

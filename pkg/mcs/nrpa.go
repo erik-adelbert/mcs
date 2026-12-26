@@ -112,30 +112,12 @@ func (n NRPA) Search(initial GameState, duration time.Duration) (Decision, int64
 	done := make(chan struct{})
 	time.AfterFunc(duration, func() { close(done) })
 
-	board := samegame.SameBoard(initial)
-
-	s := searcher{NRPA: n, start: board.Board, done: done}
-	s.bound.Store(math.Float64bits(math.Inf(-1)))
-
-	max := 0.0
-	for color := chaingame.NoColor + 1; color < chaingame.AllColors; color++ {
-		if count := board.Histogram[color]; count > max {
-			s.taboo, max = color, count
-		}
-	}
-	if n.Taboo != chaingame.NoColor {
-		s.taboo = n.Taboo
-	}
+	s := newSearcher(n, samegame.SameBoard(initial).Board, done)
 
 	var wg sync.WaitGroup
 	for range n.Workers {
 		wg.Go(func() {
-			w := worker{
-				searcher: &s,
-				board:    s.start.Clone(),
-				rollouts: make([]rollout, s.Level+1),
-				policies: make([]policy, s.Level+1),
-			}
+			w := newWorker(s, s.start, s.Level)
 
 			// At least one game, however short the duration.
 			var blank policy
@@ -157,9 +139,30 @@ func (n NRPA) Search(initial GameState, duration time.Duration) (Decision, int64
 	return s.best, s.playouts
 }
 
+// newSearcher prepares the search of a board.
+func newSearcher(n NRPA, board chaingame.Board, done <-chan struct{}) *searcher {
+	s := &searcher{NRPA: n, start: board, taboo: n.Taboo, done: done}
+	s.bound.Store(math.Float64bits(math.Inf(-1)))
+
+	if s.taboo == chaingame.NoColor {
+		most, counts := 0.0, board.Histogram()
+		for color := chaingame.NoColor + 1; color < chaingame.AllColors; color++ {
+			if counts[color] > most {
+				s.taboo, most = color, counts[color]
+			}
+		}
+	}
+
+	return s
+}
+
 func (s *searcher) over() bool {
+	return over(s.done)
+}
+
+func over(done <-chan struct{}) bool {
 	select {
-	case <-s.done:
+	case <-done:
 		return true
 	default:
 		return false
@@ -196,6 +199,16 @@ type worker struct {
 	biases  []float64 // what the taboo rule adds to their weights
 	weights []float64
 	deltas  []float64
+}
+
+// newWorker allocates the buffers to play from boards at most as large as board.
+func newWorker(s *searcher, board chaingame.Board, level int) *worker {
+	return &worker{
+		searcher: s,
+		board:    board.Clone(),
+		rollouts: make([]rollout, level+1),
+		policies: make([]policy, level+1),
+	}
 }
 
 // search is the recursive part of NRPA: it adapts its own copy of the policy

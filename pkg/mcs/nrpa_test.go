@@ -128,17 +128,63 @@ func testNRPA(t *testing.T, search NRPA, board samegame.SameBoard) {
 			t.Errorf("%v shared %v: every worker should play, got %d games", duration, search.Shared, playouts)
 		}
 
-		state, score := initial.Clone(), 0.0
-		for _, move := range game.Moves() {
-			score += Move(move).Score()
-			state = state.Play(Move(move))
-		}
+		checkGame(t, initial, game)
+	}
+}
 
-		if left := state.Moves().Len(); left != 0 {
-			t.Errorf("%v: the game isn't over, %d moves left", duration, left)
-		}
-		if score += state.Score(); score != game.Score() {
-			t.Errorf("%v: announced %g, replayed %g", duration, game.Score(), score)
+// checkGame plays a game from the initial state.
+func checkGame(t *testing.T, initial GameState, game Decision) {
+	t.Helper()
+
+	state, score := initial.Clone(), 0.0
+	for _, move := range game.Moves() {
+		score += Move(move).Score()
+		state = state.Play(Move(move))
+	}
+
+	if left := state.Moves().Len(); left != 0 {
+		t.Errorf("the game isn't over, %d moves left", left)
+	}
+	if score += state.Score(); score != game.Score() {
+		t.Errorf("announced %g, replayed %g", game.Score(), score)
+	}
+}
+
+// A polished game is still a game, at least as good as before.
+func TestNRPA_Polish(t *testing.T) {
+	board := newTestWorker().start
+	initial := GameState(samegame.SameBoard{Board: board, Histogram: board.Histogram()})
+
+	search := NRPA{Level: 1, Iterations: 20, Alpha: 1, PairsAfter: 10, Penalty: 4, Workers: 3}
+	game, _ := search.Search(initial, 0)
+	before := game.String()
+
+	better, playouts := search.Polish(initial, game, 200*time.Millisecond)
+	checkGame(t, initial, better)
+
+	if better.Score() <= game.Score() || playouts == 0 {
+		t.Errorf("%d games didn't improve %g", playouts, game.Score())
+	}
+	if game.String() != before {
+		t.Error("the initial game has been modified")
+	}
+}
+
+func TestLargestColor(t *testing.T) {
+	board := samegame.NewSameBoard(2, 6)
+	board.Load([]string{"RRGRRB", "GGGRBB"})
+
+	// Without the 4 green blocks, the 5 red ones make a single tile.
+	green := board.TileAt(1, 0)
+	red := board.Board.Clone().Remove(green).TileAt(1, 0)
+	if len(green) != 4 || len(red) != 5 {
+		t.Fatalf("wanted tiles of 4 and 5 blocks, got %v and %v", green, red)
+	}
+
+	moves := MoveSequence{samegame.Move(green), samegame.Move(red)}
+	for n, want := range map[int]chaingame.Color{0: chaingame.NoColor, 1: chaingame.Green, 2: chaingame.Red} {
+		if got := largestColor(board.Board.Clone(), moves[:n]); got != want {
+			t.Errorf("%d moves: wanted %v, got %v", n, want, got)
 		}
 	}
 }
