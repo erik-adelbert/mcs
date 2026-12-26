@@ -29,6 +29,7 @@ var (
 	duration  = flag.Duration("t", time.Minute, "timeout")
 	level     = flag.Int("level", 4, "nesting level")
 	iters     = flag.Int("n", 100, "iterations per level")
+	playouts  = flag.Int("playouts", 1, "games played before each learning step")
 	alpha     = flag.Float64("alpha", 1, "learning rate")
 	pairs     = flag.Int("pairs", 10, "moves after which pairs of the taboo color are allowed")
 	taboo     = flag.String("taboo", "", "taboo color, one of RGYBVIO, instead of the most frequent one")
@@ -54,17 +55,17 @@ func main() {
 	writeln(writer, b.String())
 	flush(writer)
 
-	search := mcs.NRPA{Level: *level, Iterations: *iters, Alpha: *alpha, PairsAfter: *pairs, Taboo: tabooColor(), Penalty: *penalty, Workers: *workers, Shared: *share}
+	search := mcs.NRPA{Level: *level, Iterations: *iters, Playouts: *playouts, Alpha: *alpha, PairsAfter: *pairs, Taboo: tabooColor(), Penalty: *penalty, Workers: *workers, Shared: *share}
 
 	start := time.Now()
-	result, playouts := search.Search(mcs.GameState(b), *duration)
+	result, played := search.Search(mcs.GameState(b), *duration)
 	elapsed := time.Since(start)
 
 	save(result)
 
 	replay(writer, b, result)
 
-	writeln(writer, fmt.Sprintf("NRPA took %v value: %v (%d playouts)", elapsed, result.Score(), playouts))
+	writeln(writer, fmt.Sprintf("NRPA took %v value: %v (%d playouts)", elapsed, result.Score(), played))
 	flush(writer)
 }
 

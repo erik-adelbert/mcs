@@ -22,8 +22,9 @@ import (
 
 // NRPA holds the parameters of a search.
 type NRPA struct {
-	Level      int     // nesting level, a search plays Iterations^Level games
+	Level      int     // nesting level, a search plays Playouts * Iterations^Level games
 	Iterations int     // iterations per level
+	Playouts   int     // games played at level 1 before learning from the best, at least 1
 	Alpha      float64 // learning rate
 
 	// Tiles of the taboo color are only played when there's nothing else, except
@@ -209,6 +210,13 @@ func (w *worker) search(level int, parent *policy) *rollout {
 		return best
 	}
 
+	// Playing several games before learning makes for a steadier policy, see
+	// Cazenave, Sevestre and Toulemont, Stabilized NRPA.
+	tries := 1
+	if level == 1 {
+		tries = max(w.Playouts, 1)
+	}
+
 	pol := &w.policies[level]
 	pol.copyFrom(parent)
 
@@ -218,8 +226,10 @@ func (w *worker) search(level int, parent *policy) *rollout {
 			break
 		}
 
-		if r := w.search(level-1, pol); !best.played || r.score >= best.score {
-			*best, *r = *r, *best // keep the game, hand the buffers over
+		for range tries {
+			if r := w.search(level-1, pol); !best.played || r.score >= best.score {
+				*best, *r = *r, *best // keep the game, hand the buffers over
+			}
 		}
 		w.deltas = pol.adapt(best, w.Alpha, w.deltas)
 	}

@@ -182,3 +182,18 @@ func BenchmarkNRPA(b *testing.B) {
 		w.search(1, &blank) // 100 playouts and as many adaptations
 	}
 }
+
+// At level 1, several games can be played before each learning step.
+func TestWorker_searchPlayouts(t *testing.T) {
+	for playouts, want := range map[int]int64{0: 100, 1: 100, 4: 400} {
+		w := newTestWorker()
+		w.Playouts = playouts
+
+		var blank policy
+		w.search(1, &blank)
+
+		if w.playouts != want {
+			t.Errorf("%d playouts per step: wanted %d games, got %d", playouts, want, w.playouts)
+		}
+	}
+}
