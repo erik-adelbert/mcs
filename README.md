@@ -87,7 +87,7 @@ machine, one run of 16mn per board, all boards cleared:
 | NRPA, a single search of level 4, taboo color penalized (`ca80235`) | **84,410** |
 
 The last two runs also differ by the speed of the code, about five times faster
-in the last one. Its settings are now the defaults:
+in the last one. Its settings are now the defaults, along with the hints below:
 
 ```bash
 $ go run ./cmd/gomer-nrpa -t 16m -f assets/www.js-games.de/problem01.txt
@@ -110,6 +110,12 @@ several runs, some with another taboo color: the search avoids playing the most
 frequent color, to clear it in one go at the end, but this isn't always the best
 one to keep, above all when several colors are as frequent. Use `-taboo` to
 choose it, for instance `-taboo V`.
+
+The search also starts with hints about good moves, learned from the games it
+played on 1,000 random boards, as proposed by
+[Cazenave](https://arxiv.org/abs/2401.10431): put off the groups which move no
+other block, for instance. On boards 13 and 15, they brought 60 points on average
+in short runs of a million games, and cost no time. Use `-hints 0` to do without them.
 
 Runs still vary by up to 400 points on a single board. For reference,
 [Negrevergne and Cazenave](https://www.lamsade.dauphine.fr/~bnegrevergne/webpage/documents/2017_nrpa.pdf)

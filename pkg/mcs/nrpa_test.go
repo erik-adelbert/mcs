@@ -105,6 +105,50 @@ func TestWorker_selectLegal(t *testing.T) {
 	}
 }
 
+func TestWorker_hint(t *testing.T) {
+	// GG at the top is the only tile to move no block, VV the last one of its
+	// color.
+	board := samegame.NewSameBoard(3, 7)
+	board.Load([]string{"GRGGYRR", "BBYYGRB", "RRGGVVB"})
+
+	var tiler chaingame.Tiler
+	tiles := tiler.Tiles(board.Board)
+
+	for _, c := range []struct {
+		hints          float64
+		blocks         int // left on the board
+		top, pair, end float64
+	}{
+		{0, 200, 0, 0, 0},
+		{1, 200, -1.1, -1.2, 0},
+		{1, 100, -1.4, -1.35, 0},
+		{1, 50, -0.4, -0.4, 1.05},
+		{2, 50, -0.8, -0.8, 2.1},
+	} {
+		w := worker{searcher: &searcher{NRPA: NRPA{PairsAfter: 10, Penalty: 4, Hints: c.hints}, taboo: chaingame.Red}, position: board.Board}
+		w.count(board.Board)
+		w.left[chaingame.AllColors] = c.blocks
+		w.selectLegal(tiles, tiler.Colors(), 11)
+
+		for k, i := range w.legal {
+			want := 0.0
+			switch row, color := tiles[i][0].Row(), tiler.Colors()[i]; {
+			case color == chaingame.Red && len(tiles[i]) == 3:
+				want = -4 // held back by the taboo rule, the hints don't matter
+			case color == chaingame.Red:
+				want = c.pair
+			case color == chaingame.Green && row == 0:
+				want = c.top
+			case color == chaingame.Violet:
+				want = c.end
+			}
+			if got := w.biases[k]; got != want {
+				t.Errorf("hints %g, %d blocks, tile %v: wanted %g, got %g", c.hints, c.blocks, tiles[i], want, got)
+			}
+		}
+	}
+}
+
 // The returned game must be playable to its end and worth the announced score,
 // even when there's no time to search.
 func TestNRPA_Search(t *testing.T) {
@@ -113,7 +157,7 @@ func TestNRPA_Search(t *testing.T) {
 
 	for _, shared := range []bool{false, true} {
 		for _, penalty := range []float64{math.Inf(1), 2} {
-			search := NRPA{Level: 2, Iterations: 10, Alpha: 1, PairsAfter: 10, Penalty: penalty, Workers: 3, Shared: shared}
+			search := NRPA{Level: 2, Iterations: 10, Alpha: 1, PairsAfter: 10, Penalty: penalty, Hints: 3, Workers: 3, Shared: shared}
 			testNRPA(t, search, board)
 		}
 	}
