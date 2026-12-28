@@ -159,6 +159,9 @@ func TestNRPA_Search(t *testing.T) {
 		for _, penalty := range []float64{math.Inf(1), 2} {
 			search := NRPA{Level: 2, Iterations: 10, Alpha: 1, PairsAfter: 10, Penalty: penalty, Hints: 3, Workers: 3, Shared: shared}
 			testNRPA(t, search, board)
+
+			search.Shape = true
+			testNRPA(t, search, board)
 		}
 	}
 }

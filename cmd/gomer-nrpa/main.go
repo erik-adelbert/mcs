@@ -35,6 +35,7 @@ var (
 	taboo     = flag.String("taboo", "", "taboo color, one of RGYBVIO, instead of the most frequent one")
 	penalty   = flag.Float64("penalty", 4, "weight taken from the moves the taboo rule forbids: inf removes them, 0 allows them")
 	hints     = flag.Float64("hints", 3, "strength of the hints learned from solved boards: 0 ignores them")
+	shape     = flag.Bool("shape", false, "add hints about what surrounds the groups: better moves, but fewer games")
 	workers   = flag.Int("workers", runtime.NumCPU(), "searches run side by side")
 	polish    = flag.Bool("polish", false, "improve the best solution instead of searching from scratch, with one search per worker")
 	share     = flag.Bool("share", true, "make the workers serve a single search, or one each with -share=false")
@@ -57,7 +58,7 @@ func main() {
 	writeln(writer, b.String())
 	flush(writer)
 
-	search := mcs.NRPA{Level: *level, Iterations: *iters, Playouts: *playouts, Alpha: *alpha, PairsAfter: *pairs, Taboo: tabooColor(), Penalty: *penalty, Hints: *hints, Workers: *workers, Shared: *share}
+	search := mcs.NRPA{Level: *level, Iterations: *iters, Playouts: *playouts, Alpha: *alpha, PairsAfter: *pairs, Taboo: tabooColor(), Penalty: *penalty, Hints: *hints, Shape: *shape, Workers: *workers, Shared: *share}
 
 	start := time.Now()
 	result, played := run(search, mcs.GameState(b))

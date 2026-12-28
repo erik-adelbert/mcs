@@ -42,6 +42,10 @@ type NRPA struct {
 	// from solved random boards: see hint. With 0 it starts from nothing.
 	Hints float64
 
+	// Shape adds hints about what surrounds the tiles. They tell good moves better
+	// but slow the search down, and are left out on boards of more than 16 rows.
+	Shape bool
+
 	Workers int // searches run side by side
 
 	// When Shared, the workers serve a single search: they run its iterations
@@ -148,6 +152,10 @@ func newSearcher(n NRPA, board chaingame.Board, done <-chan struct{}) *searcher 
 	s := &searcher{NRPA: n, start: board, taboo: n.Taboo, done: done}
 	s.bound.Store(math.Float64bits(math.Inf(-1)))
 
+	if h, w := board.Dims(); h > maxRows || w > maxColumns {
+		s.Shape = false
+	}
+
 	if s.taboo == chaingame.NoColor {
 		most, counts := 0.0, board.Histogram()
 		for color := chaingame.NoColor + 1; color < chaingame.AllColors; color++ {
@@ -206,6 +214,7 @@ type worker struct {
 
 	position chaingame.Board              // board being played
 	left     [chaingame.AllColors + 1]int // blocks left of each color, and of all of them
+	shapes   shapes                       // the same board, for the shape hints
 }
 
 // newWorker allocates the buffers to play from boards at most as large as board.
@@ -302,6 +311,9 @@ func (w *worker) playout(pol *policy, r *rollout) {
 
 	for {
 		w.position = board
+		if w.Shape && w.Hints != 0 {
+			w.shapes.load(board)
+		}
 		tiles := w.tiler.Tiles(board)
 		w.selectLegal(tiles, w.tiler.Colors(), len(r.chosen))
 		if len(w.legal) == 0 {
@@ -354,6 +366,7 @@ func (w *worker) playout(pol *policy, r *rollout) {
 // count counts the blocks of each color on the board.
 func (w *worker) count(board chaingame.Board) {
 	clear(w.left[:])
+
 	for _, row := range board {
 		for _, color := range row {
 			if color != chaingame.NoColor {
@@ -424,7 +437,11 @@ func (w *worker) selectLegal(tiles chaingame.Tiles, colors []chaingame.Color, pl
 		}
 
 		if w.Hints != 0 && bias == 0 {
-			bias = w.Hints * w.hint(tile, colors[i], taboos)
+			if w.Shape {
+				bias = w.Hints * w.shapeHint(tile, colors[i], taboos)
+			} else {
+				bias = w.Hints * w.hint(tile, colors[i], taboos)
+			}
 		}
 
 		w.legal, w.biases = append(w.legal, i), append(w.biases, bias)
