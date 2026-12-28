@@ -93,9 +93,11 @@ func largestColor(board chaingame.Board, moves MoveSequence) (color chaingame.Co
 	largest := 0
 	for _, move := range moves {
 		tile := chaingame.Tile(move)
+
 		if len(tile) > largest {
 			largest, color = len(tile), samegame.SameBoard{Board: board}.TileColor(tile)
 		}
+
 		board = board.Remove(tile)
 	}
 	return color

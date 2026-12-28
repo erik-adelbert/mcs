@@ -31,7 +31,9 @@ var Restarts = 0
 // for each time slot (cycle) and the best result is returned.
 func MetaSearch(root *Node, policies []GamePolicy, duration time.Duration) Decision {
 	var best Decision
+
 	cycle := metaCycle(duration)
+
 	if Restarts > 0 {
 		cycle = duration / time.Duration(Restarts)
 		duration = cycle * time.Duration(Restarts) // no short extra run
@@ -42,14 +44,13 @@ func MetaSearch(root *Node, policies []GamePolicy, duration time.Duration) Decis
 		log.Printf("[meta] first (%v) : %g\n", first, best.Score())
 	}
 
-	cycles := duration / cycle
 	clone := CloneRoot(root)
-	for cycles > 0 {
+	n := duration / cycle
+
+	for i := range n {
 		best = ConcurrentSearch(clone, policies, cycle)
 		clone = CloneRoot(clone)
-		log.Printf("[meta] cycle #%d (%v) : %g\n", cycles, cycle, best.Score())
-
-		cycles--
+		log.Printf("[meta] cycle #%d (%v) : %g\n", n-i, cycle, best.Score())
 	}
 
 	return best
