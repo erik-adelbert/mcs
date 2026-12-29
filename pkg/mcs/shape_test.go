@@ -119,6 +119,57 @@ func slowFeatures(board chaingame.Board, tile chaingame.Tile, color, taboo chain
 	return f
 }
 
+// The biases which are remembered must be the ones computed again.
+func TestWorker_shapeHint(t *testing.T) {
+	board := samegame.NewSameBoard(9, 11)
+	board.Randomize(chaingame.Red, chaingame.Green, chaingame.Blue, chaingame.Yellow)
+
+	search := newSearcher(NRPA{Taboo: chaingame.Red}, board.Board, make(chan struct{}))
+	w := newWorker(search, board.Board, 1)
+
+	known := 0
+	for range 200 {
+		w.position = board.Board.Clone()
+		w.count(w.position)
+		for {
+			tiles := w.tiler.Tiles(w.position)
+			if len(tiles) == 0 {
+				break
+			}
+
+			w.shapes.load(w.position)
+			colors := w.tiler.Colors()
+			stage := uint64(2)
+			if w.left[chaingame.AllColors] > 75 {
+				stage = 1
+			}
+			for i, tile := range tiles {
+				code := w.tiler.Hashes()[i]
+				entry, key := w.shapes.remembered(len(w.position), tile, code, uint64(w.taboo)<<8|stage)
+				if entry.key == key {
+					known++
+				}
+				got := w.shapeHint(tile, code, colors[i], 2)
+
+				*entry = memory{}
+				want := w.shapeHint(tile, code, colors[i], 2)
+
+				if got != want {
+					t.Fatalf("tile %v: wanted %v, got %v on\n%v", tile, want, got, w.position)
+				}
+			}
+
+			i := rand.Intn(len(tiles))
+			w.left[colors[i]] -= len(tiles[i])
+			w.left[chaingame.AllColors] -= len(tiles[i])
+			w.position = w.position.Remove(tiles[i])
+		}
+	}
+	if known == 0 {
+		t.Error("nothing was remembered")
+	}
+}
+
 func BenchmarkShapes_features(b *testing.B) {
 	board := samegame.NewSameBoard(15, 15)
 	board.Randomize(chaingame.Red, chaingame.Green, chaingame.Blue, chaingame.Yellow, chaingame.Violet)

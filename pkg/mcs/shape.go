@@ -64,6 +64,37 @@ type shapes struct {
 	gone  [maxColumns + 2*margin]uint64 // blocks being removed, left empty
 	falls [maxColumns + 2*margin]uint64 // by how much each block falls
 	next  [maxColumns + 2*margin]column // columns after the fall
+
+	memory []memory // biases already computed
+}
+
+// The games of a search are much alike: the same tiles come back with the same
+// blocks around them. Their biases are remembered until others take their place.
+type memory struct {
+	key  uint64
+	bias float64
+}
+
+const memoryBits = 15
+
+// remembered returns the place of the bias of a tile in memory, and the key found
+// there if it's the right one. The features only depend on the tile and on the columns up to
+// two steps away from it.
+func (s *shapes) remembered(h int, tile chaingame.Tile, code, rest uint64) (*memory, uint64) {
+	if s.memory == nil {
+		s.memory = make([]memory, 1<<memoryBits)
+	}
+	left, right := len(s.columns), 0
+	for _, b := range tile {
+		left, right = min(left, b.Column()), max(right, b.Column())
+	}
+	key := code ^ (rest<<8|uint64(h))*0x9e3779b97f4a7c15
+	for _, c := range s.columns[left : right+2*margin+1] { // from left-margin to right+margin
+		key = (key ^ uint64(c)) * 0xd6e8feb86659fd93
+		key ^= key >> 32
+	}
+	key = max(key, 1) // 0 is an empty entry
+	return &s.memory[key>>(64-memoryBits)], key
 }
 
 // load stores a board.
@@ -203,23 +234,31 @@ var shapeWeights = [3]struct {
 	{-0.30, -0.08, 0.96, [allFeatures]float64{0.38, -0.61, 0.37, -0.43, -0.11, -0.13, -0.28, 0.05, 0.33, 0.14}},
 }
 
-// shapeHint does the same as hint, and looks at the shape of the tile.
-func (w *worker) shapeHint(tile chaingame.Tile, color chaingame.Color, taboos int) (bias float64) {
-	weights := &shapeWeights[2]
+// shapeHint does the same as hint, and looks at the shape of the tile. Its code
+// is the hash of the tile.
+func (w *worker) shapeHint(tile chaingame.Tile, code uint64, color chaingame.Color, taboos int) (bias float64) {
+	stage := 2
 	switch left := w.left[chaingame.AllColors]; {
 	case left > 150:
-		weights = &shapeWeights[0]
+		stage = 0
 	case left > 75:
-		weights = &shapeWeights[1]
+		stage = 1
 	}
+	weights := &shapeWeights[stage]
 
-	f := w.shapes.features(len(w.position), tile, color, w.taboo)
-	for i, x := range f {
-		bias += weights.features[i] * float64(x)
-	}
+	entry, key := w.shapes.remembered(len(w.position), tile, code, uint64(w.taboo)<<8|uint64(stage))
+	if entry.key == key {
+		bias = entry.bias
+	} else {
+		f := w.shapes.features(len(w.position), tile, color, w.taboo)
+		for i, x := range f {
+			bias += weights.features[i] * float64(x)
+		}
 
-	if f[above] == 0 {
-		bias += weights.still
+		if f[above] == 0 {
+			bias += weights.still
+		}
+		entry.key, entry.bias = key, bias
 	}
 
 	switch {

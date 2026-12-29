@@ -438,7 +438,7 @@ func (w *worker) selectLegal(tiles chaingame.Tiles, colors []chaingame.Color, pl
 
 		if w.Hints != 0 && bias == 0 {
 			if w.Shape {
-				bias = w.Hints * w.shapeHint(tile, colors[i], taboos)
+				bias = w.Hints * w.shapeHint(tile, w.tiler.Hashes()[i], colors[i], taboos)
 			} else {
 				bias = w.Hints * w.hint(tile, colors[i], taboos)
 			}
