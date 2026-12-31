@@ -157,7 +157,7 @@ func newSearcher(n NRPA, board chaingame.Board, rules chaingame.Rules, done <-ch
 	}
 
 	if s.taboo == chaingame.NoColor {
-		most, counts := 0.0, board.Histogram()
+		most, counts := 0, board.Histogram()
 		for color := chaingame.NoColor + 1; color < chaingame.AllColors; color++ {
 			if counts[color] > most {
 				s.taboo, most = color, counts[color]

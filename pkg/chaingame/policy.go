@@ -4,6 +4,8 @@
 
 package chaingame
 
+import "math/rand"
+
 // Mode indicates how the policy is to be used.
 type Mode int
 
@@ -26,12 +28,18 @@ func NoTaboo(Game) (Color, Mode) {
 	return NoColor, PerSampling
 }
 
-// TabooColor returns the most frequent color.
+// TabooColor returns the most frequent color, one of them at random when
+// several are.
 func TabooColor(g Game) (Color, Mode) {
-	taboo, most := NoColor, 0.0
+	taboo, most, ties := NoColor, 0, 0
 	for c, n := range g.Histogram {
-		if n > most {
-			taboo, most = c, n
+		switch {
+		case n > most:
+			taboo, most, ties = Color(c), n, 1
+		case n == most && n > 0:
+			if ties++; rand.Intn(ties) == 0 {
+				taboo = Color(c)
+			}
 		}
 	}
 

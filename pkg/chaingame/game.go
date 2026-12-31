@@ -8,7 +8,6 @@
 package chaingame
 
 import (
-	"maps"
 	"slices"
 	"strings"
 )
@@ -34,32 +33,25 @@ type Game struct {
 
 // NewGame returns a game on an empty board of h rows and w columns.
 func NewGame(h, w int, rules Rules) Game {
-	return Game{NewBoard(h, w), make(Histogram, int(AllColors)), rules}
+	return Game{Board: NewBoard(h, w), Rules: rules}
 }
 
 // Clone returns an independent copy of a game.
 func (g Game) Clone() Game {
-	histo := make(Histogram, int(AllColors))
-	maps.Copy(histo, g.Histogram)
-
-	return Game{g.Board.Clone(), histo, g.Rules}
+	g.Board = g.Board.Clone()
+	return g
 }
 
 // Load the board from strings and initializes its histogram.
-func (g Game) Load(buf []string) {
+func (g *Game) Load(buf []string) {
 	g.Board.Load(buf)
-	g.count()
+	g.Histogram = g.Board.Histogram()
 }
 
 // Randomize the board, see Board.Randomize.
-func (g Game) Randomize(list ...Color) {
+func (g *Game) Randomize(list ...Color) {
 	g.Board.Randomize(list...)
-	g.count()
-}
-
-func (g Game) count() {
-	clear(g.Histogram)
-	maps.Copy(g.Histogram, g.Board.Histogram())
+	g.Histogram = g.Board.Histogram()
 }
 
 // Moves returns the tiles which can be removed.
@@ -70,14 +62,7 @@ func (g Game) Moves() ColorTiles {
 // Remove plays a tile and returns the position which follows. The game is
 // modified: play on a clone to keep it.
 func (g Game) Remove(t Tile) Game {
-	color := g.TileColor(t)
-
-	if n := g.Histogram[color] - float64(len(t)); n == 0 {
-		delete(g.Histogram, color)
-	} else {
-		g.Histogram[color] = n
-	}
-
+	g.Histogram[g.TileColor(t)] -= len(t)
 	g.Board = g.Board.Remove(t)
 
 	return g
@@ -85,21 +70,18 @@ func (g Game) Remove(t Tile) Game {
 
 // Score returns what the position adds to the score if the game ends there.
 func (g Game) Score() float64 {
-	left := 0.0
+	left := 0
 	for _, count := range g.Histogram {
 		left += count
 	}
-	return g.Rules.End(int(left), g.Cap())
+	return g.Rules.End(left, g.Cap())
 }
 
 // Sample plays a game to its end with random moves chosen by a policy, and
 // returns its score and its moves. The game is modified. A goroutine which
 // samples repeatedly saves most allocations by reusing the same tiler.
 func (g Game) Sample(tiler *Tiler, done <-chan struct{}, policy Policy) (float64, []Tile) {
-	taboo := NoColor
-	if c, mode := policy(g); mode == PerSampling {
-		taboo = c
-	}
+	taboo, mode := policy(g)
 
 	var moves []Tile
 	var score float64
@@ -111,8 +93,8 @@ func (g Game) Sample(tiler *Tiler, done <-chan struct{}, policy Policy) (float64
 		default:
 		}
 
-		if c, mode := policy(g); mode == PerMove {
-			taboo = c
+		if mode == PerMove {
+			taboo, mode = policy(g)
 		}
 
 		tile := tiler.RandomTile(g.Board, taboo)

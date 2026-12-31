@@ -2,7 +2,6 @@ package chaingame_test
 
 import (
 	"math/rand"
-	"reflect"
 	"testing"
 
 	"mcs/games/clickomania"
@@ -18,11 +17,11 @@ func TestGame_Remove(t *testing.T) {
 	after := game.Remove(game.TileAt(0, 0))
 
 	want := chaingame.Histogram{chaingame.Green: 1, chaingame.Red: 1, chaingame.Blue: 1}
-	if !reflect.DeepEqual(after.Histogram, want) {
+	if after.Histogram != want {
 		t.Errorf("histogram: wanted %v, got %v", want, after.Histogram)
 	}
 	if got := before.Histogram[chaingame.Green]; got != 4 {
-		t.Errorf("the clone has been modified: %g green blocks", got)
+		t.Errorf("the clone has been modified: %d green blocks", got)
 	}
 }
 
@@ -32,7 +31,7 @@ func TestGame_Load(t *testing.T) {
 	game.Load([]string{"RR"})
 	game.Load([]string{"BB"})
 
-	if want := (chaingame.Histogram{chaingame.Blue: 2}); !reflect.DeepEqual(game.Histogram, want) {
+	if want := (chaingame.Histogram{chaingame.Blue: 2}); game.Histogram != want {
 		t.Errorf("wanted %v, got %v", want, game.Histogram)
 	}
 }
@@ -55,7 +54,7 @@ func TestGame_Sample(t *testing.T) {
 				want += rules.Move(len(move))
 				replay = replay.Remove(move)
 			}
-			want += rules.End(int(sum(replay.Board.Histogram())), 15*15)
+			want += rules.End(sum(replay.Board.Histogram()), 15*15)
 
 			if score != want {
 				t.Fatalf("%T, playout #%d: wanted %g, got %g", rules, n, want, score)
@@ -67,7 +66,7 @@ func TestGame_Sample(t *testing.T) {
 	}
 }
 
-func sum(h chaingame.Histogram) (total float64) {
+func sum(h chaingame.Histogram) (total int) {
 	for _, count := range h {
 		total += count
 	}

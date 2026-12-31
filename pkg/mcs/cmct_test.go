@@ -116,8 +116,8 @@ func TestSearch_Clickomania(t *testing.T) {
 		for _, move := range best.Moves() {
 			game = game.Remove(move)
 		}
-		if left := len(game.Histogram); left != 0 || best.Score() != 1 {
-			t.Errorf("%s: wanted a cleared board worth 1, got %g with %d colors left", name, best.Score(), left)
+		if best.Score() != 1 || game.Histogram != (chaingame.Histogram{}) {
+			t.Errorf("%s: wanted a cleared board worth 1, got %g with %v left", name, best.Score(), game.Histogram)
 		}
 	}
 }

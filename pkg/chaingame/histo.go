@@ -4,11 +4,20 @@
 
 package chaingame
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // An Histogram counts blocks by color.
-type Histogram map[Color]float64
+type Histogram [AllColors]int
 
 func (h Histogram) String() string {
-	return fmt.Sprint(map[Color]float64(h))
+	var sb strings.Builder
+	for c, n := range h {
+		if n > 0 {
+			fmt.Fprintf(&sb, " %v:%d", Color(c), n)
+		}
+	}
+	return "[" + strings.TrimPrefix(sb.String(), " ") + "]"
 }
