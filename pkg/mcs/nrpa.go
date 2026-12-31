@@ -22,8 +22,9 @@ import (
 
 // NRPA holds the parameters of a search.
 type NRPA struct {
-	Level      int     // nesting level, a search plays Iterations^Level games
+	Level      int     // nesting level, a search plays Playouts * Iterations^Level games
 	Iterations int     // iterations per level
+	Playouts   int     // games played at level 1 before learning from the best, at least 1
 	Alpha      float64 // learning rate
 
 	// Tiles of the taboo color are only played when there's nothing else, except
@@ -36,6 +37,14 @@ type NRPA struct {
 	// With +Inf they are removed, with less the search can learn to play them
 	// anyway, and with 0 there's no rule.
 	Penalty float64
+
+	// Hints scales what the search knows of good moves before it starts, learned
+	// from solved random boards: see hint. With 0 it starts from nothing.
+	Hints float64
+
+	// Shape adds hints about what surrounds the tiles. They tell good moves better
+	// but slow the search down, and are left out on boards of more than 16 rows.
+	Shape bool
 
 	Workers int // searches run side by side
 
@@ -111,30 +120,12 @@ func (n NRPA) Search(initial GameState, duration time.Duration) (Decision, int64
 	done := make(chan struct{})
 	time.AfterFunc(duration, func() { close(done) })
 
-	board := samegame.SameBoard(initial)
-
-	s := searcher{NRPA: n, start: board.Board, done: done}
-	s.bound.Store(math.Float64bits(math.Inf(-1)))
-
-	max := 0.0
-	for color := chaingame.NoColor + 1; color < chaingame.AllColors; color++ {
-		if count := board.Histogram[color]; count > max {
-			s.taboo, max = color, count
-		}
-	}
-	if n.Taboo != chaingame.NoColor {
-		s.taboo = n.Taboo
-	}
+	s := newSearcher(n, samegame.SameBoard(initial).Board, done)
 
 	var wg sync.WaitGroup
 	for range n.Workers {
 		wg.Go(func() {
-			w := worker{
-				searcher: &s,
-				board:    s.start.Clone(),
-				rollouts: make([]rollout, s.Level+1),
-				policies: make([]policy, s.Level+1),
-			}
+			w := newWorker(s, s.start, s.Level)
 
 			// At least one game, however short the duration.
 			var blank policy
@@ -156,9 +147,34 @@ func (n NRPA) Search(initial GameState, duration time.Duration) (Decision, int64
 	return s.best, s.playouts
 }
 
+// newSearcher prepares the search of a board.
+func newSearcher(n NRPA, board chaingame.Board, done <-chan struct{}) *searcher {
+	s := &searcher{NRPA: n, start: board, taboo: n.Taboo, done: done}
+	s.bound.Store(math.Float64bits(math.Inf(-1)))
+
+	if h, w := board.Dims(); h > maxRows || w > maxColumns {
+		s.Shape = false
+	}
+
+	if s.taboo == chaingame.NoColor {
+		most, counts := 0.0, board.Histogram()
+		for color := chaingame.NoColor + 1; color < chaingame.AllColors; color++ {
+			if counts[color] > most {
+				s.taboo, most = color, counts[color]
+			}
+		}
+	}
+
+	return s
+}
+
 func (s *searcher) over() bool {
+	return over(s.done)
+}
+
+func over(done <-chan struct{}) bool {
 	select {
-	case <-s.done:
+	case <-done:
 		return true
 	default:
 		return false
@@ -192,9 +208,23 @@ type worker struct {
 
 	tiler   chaingame.Tiler
 	legal   []int     // indexes of the tiles which can be played
-	biases  []float64 // what the taboo rule adds to their weights
+	biases  []float64 // what the taboo rule and the hints add to their weights
 	weights []float64
 	deltas  []float64
+
+	position chaingame.Board              // board being played
+	left     [chaingame.AllColors + 1]int // blocks left of each color, and of all of them
+	shapes   shapes                       // the same board, for the shape hints
+}
+
+// newWorker allocates the buffers to play from boards at most as large as board.
+func newWorker(s *searcher, board chaingame.Board, level int) *worker {
+	return &worker{
+		searcher: s,
+		board:    board.Clone(),
+		rollouts: make([]rollout, level+1),
+		policies: make([]policy, level+1),
+	}
 }
 
 // search is the recursive part of NRPA: it adapts its own copy of the policy
@@ -209,6 +239,13 @@ func (w *worker) search(level int, parent *policy) *rollout {
 		return best
 	}
 
+	// Playing several games before learning makes for a steadier policy, see
+	// Cazenave, Sevestre and Toulemont, Stabilized NRPA.
+	tries := 1
+	if level == 1 {
+		tries = max(w.Playouts, 1)
+	}
+
 	pol := &w.policies[level]
 	pol.copyFrom(parent)
 
@@ -218,8 +255,10 @@ func (w *worker) search(level int, parent *policy) *rollout {
 			break
 		}
 
-		if r := w.search(level-1, pol); !best.played || r.score >= best.score {
-			*best, *r = *r, *best // keep the game, hand the buffers over
+		for range tries {
+			if r := w.search(level-1, pol); !best.played || r.score >= best.score {
+				*best, *r = *r, *best // keep the game, hand the buffers over
+			}
 		}
 		w.deltas = pol.adapt(best, w.Alpha, w.deltas)
 	}
@@ -268,8 +307,13 @@ func (w *worker) serve() {
 func (w *worker) playout(pol *policy, r *rollout) {
 	board := w.start.CopyTo(w.board)
 	r.reset()
+	w.count(board)
 
 	for {
+		w.position = board
+		if w.Shape && w.Hints != 0 {
+			w.shapes.load(board)
+		}
 		tiles := w.tiler.Tiles(board)
 		w.selectLegal(tiles, w.tiler.Colors(), len(r.chosen))
 		if len(w.legal) == 0 {
@@ -300,6 +344,8 @@ func (w *worker) playout(pol *policy, r *rollout) {
 		r.chosen = append(r.chosen, i)
 		r.score += samegame.Move(tile).Score()
 
+		w.left[w.tiler.Colors()[w.legal[i]]] -= len(tile)
+		w.left[chaingame.AllColors] -= len(tile)
 		board = board.Remove(tile)
 	}
 
@@ -317,9 +363,57 @@ func (w *worker) playout(pol *policy, r *rollout) {
 	w.playouts++
 }
 
+// count counts the blocks of each color on the board.
+func (w *worker) count(board chaingame.Board) {
+	clear(w.left[:])
+
+	for _, row := range board {
+		for _, color := range row {
+			if color != chaingame.NoColor {
+				w.left[color]++
+				w.left[chaingame.AllColors]++
+			}
+		}
+	}
+}
+
+// hint is the bias of a tile the taboo rule doesn't hold back. Good games put
+// off the tiles which move no other block and, when the taboo color has other
+// tiles, its pairs. At the end, they are quick to play the last tile of a color.
+//
+// The weights were fitted to the moves NRPA played on 1,000 random boards, as in
+// Cazenave's "Learning a Prior for Monte Carlo Search by Replaying Solutions to
+// Combinatorial Problems". The problems of the assets weren't among them.
+func (w *worker) hint(tile chaingame.Tile, color chaingame.Color, taboos int) (bias float64) {
+	pair, still, last := -0.4, -0.4, 1.05
+	switch left := w.left[chaingame.AllColors]; {
+	case left > 150:
+		pair, still, last = -1.2, -1.1, 0
+	case left > 75:
+		pair, still, last = -1.35, -1.4, 0
+	}
+
+	switch {
+	case color == w.taboo && taboos > 1:
+		bias = pair
+	case color != w.taboo && len(tile) == w.left[color]:
+		bias = last
+	}
+
+	for _, block := range tile {
+		if block.Row() == 0 {
+			continue
+		}
+		if above := w.position[block.Row()-1][block.Column()]; above != chaingame.NoColor && above != color {
+			return bias // this block falls
+		}
+	}
+	return bias + still
+}
+
 // selectLegal applies the taboo color rule to the tiles of a position: it lists
-// the indexes of the ones which can be played, and what the rule adds to their
-// weights.
+// the indexes of the ones which can be played, and what the rule and the hints
+// add to their weights.
 func (w *worker) selectLegal(tiles chaingame.Tiles, colors []chaingame.Color, ply int) {
 	taboos := 0
 	for _, color := range colors {
@@ -340,6 +434,14 @@ func (w *worker) selectLegal(tiles chaingame.Tiles, colors []chaingame.Color, pl
 				continue
 			}
 			bias = -w.Penalty
+		}
+
+		if w.Hints != 0 && bias == 0 {
+			if w.Shape {
+				bias = w.Hints * w.shapeHint(tile, w.tiler.Hashes()[i], colors[i], taboos)
+			} else {
+				bias = w.Hints * w.hint(tile, colors[i], taboos)
+			}
 		}
 
 		w.legal, w.biases = append(w.legal, i), append(w.biases, bias)

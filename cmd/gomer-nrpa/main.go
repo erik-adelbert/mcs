@@ -29,11 +29,15 @@ var (
 	duration  = flag.Duration("t", time.Minute, "timeout")
 	level     = flag.Int("level", 4, "nesting level")
 	iters     = flag.Int("n", 100, "iterations per level")
+	playouts  = flag.Int("playouts", 1, "games played before each learning step")
 	alpha     = flag.Float64("alpha", 1, "learning rate")
 	pairs     = flag.Int("pairs", 10, "moves after which pairs of the taboo color are allowed")
 	taboo     = flag.String("taboo", "", "taboo color, one of RGYBVIO, instead of the most frequent one")
 	penalty   = flag.Float64("penalty", 4, "weight taken from the moves the taboo rule forbids: inf removes them, 0 allows them")
+	hints     = flag.Float64("hints", 3, "strength of the hints learned from solved boards: 0 ignores them")
+	shape     = flag.Bool("shape", false, "add hints about what surrounds the groups: better moves, but fewer games")
 	workers   = flag.Int("workers", runtime.NumCPU(), "searches run side by side")
+	polish    = flag.Bool("polish", false, "improve the best solution instead of searching from scratch, with one search per worker")
 	share     = flag.Bool("share", true, "make the workers serve a single search, or one each with -share=false")
 )
 
@@ -54,18 +58,32 @@ func main() {
 	writeln(writer, b.String())
 	flush(writer)
 
-	search := mcs.NRPA{Level: *level, Iterations: *iters, Alpha: *alpha, PairsAfter: *pairs, Taboo: tabooColor(), Penalty: *penalty, Workers: *workers, Shared: *share}
+	search := mcs.NRPA{Level: *level, Iterations: *iters, Playouts: *playouts, Alpha: *alpha, PairsAfter: *pairs, Taboo: tabooColor(), Penalty: *penalty, Hints: *hints, Shape: *shape, Workers: *workers, Shared: *share}
 
 	start := time.Now()
-	result, playouts := search.Search(mcs.GameState(b), *duration)
+	result, played := run(search, mcs.GameState(b))
 	elapsed := time.Since(start)
 
 	save(result)
 
 	replay(writer, b, result)
 
-	writeln(writer, fmt.Sprintf("NRPA took %v value: %v (%d playouts)", elapsed, result.Score(), playouts))
+	writeln(writer, fmt.Sprintf("NRPA took %v value: %v (%d playouts)", elapsed, result.Score(), played))
 	flush(writer)
+}
+
+// run searches from scratch, or from the best solution with -polish.
+func run(search mcs.NRPA, initial mcs.GameState) (mcs.Decision, int64) {
+	if !*polish {
+		return search.Search(initial, *duration)
+	}
+
+	best, err := mcs.LoadBest(*solutions, *input, initial)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "nothing to polish: %v\n", err)
+		os.Exit(1)
+	}
+	return search.Polish(initial, best, *duration)
 }
 
 // tabooColor reads the -taboo flag.

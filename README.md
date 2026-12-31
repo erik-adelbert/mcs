@@ -87,7 +87,7 @@ machine, one run of 16mn per board, all boards cleared:
 | NRPA, a single search of level 4, taboo color penalized (`ca80235`) | **84,410** |
 
 The last two runs also differ by the speed of the code, about five times faster
-in the last one. Its settings are now the defaults:
+in the last one. Its settings are now the defaults, along with the hints below:
 
 ```bash
 $ go run ./cmd/gomer-nrpa -t 16m -f assets/www.js-games.de/problem01.txt
@@ -97,19 +97,33 @@ $ go run ./cmd/gomer-nrpa -t 16m -f assets/www.js-games.de/problem01.txt
 |---|---|---|---|---|---|---|---|---|---|---|
 | NRPA, level 3 | 3141 | 3899 | 3491 | 4033 | 4333 | 4783 | 2789 | 3959 | 4949 | 3421 |
 | NRPA, level 4 | 3263 | 3985 | 3737 | 4065 | 4361 | 4909 | 2993 | 4515 | 5047 | 3795 |
-| Best found | 3387 | 4003 | 3757 | 4155 | 4361 | 4909 | 3395 | 4535 | 5047 | 3795 |
+| Best found | 3387 | 4011 | 4075 | 4201 | 4371 | 4953 | 3397 | 4643 | 5047 | 3853 |
 
 | Board | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | NRPA, level 3 | 3239 | 3419 | 3141 | 3101 | 3281 | 5343 | 5097 | 5359 | 5285 | 5183 |
 | NRPA, level 4 | 3445 | 3503 | 3297 | 3153 | 3793 | 5495 | 5101 | 5419 | 5307 | 5227 |
-| Best found | 3539 | 3723 | 3681 | 3325 | 4205 | 5495 | 5101 | 5419 | 5307 | 5227 |
+| Best found | 3865 | 3835 | 3899 | 3467 | 4277 | 5503 | 5103 | 5483 | 5365 | 5265 |
 
-The last row is the content of `solutions/`, 86,366 in total. It's the best of
-several runs, some with another taboo color: the search avoids playing the most
-frequent color, to clear it in one go at the end, but this isn't always the best
-one to keep, above all when several colors are as frequent. Use `-taboo` to
-choose it, for instance `-taboo V`.
+The last row is the content of `solutions/`, 88,000 in total. It's the best of
+many runs, more than 20 on some boards, some of them longer or with other
+settings chosen on these same boards: don't compare it with the single runs above.
+
+The search avoids playing the most frequent color, to clear it in one go at the
+end, but this isn't always the best one to keep, above all when several colors
+are as frequent. Use `-taboo` to choose it, for instance `-taboo V`, and
+`-penalty inf` to ban it altogether, which is better on some boards.
+
+The search also starts with hints about good moves, learned from the games it
+played on 1,000 random boards, as proposed by
+[Cazenave](https://arxiv.org/abs/2401.10431): put off the groups which move no
+other block, for instance. On boards 13 and 15, they brought 60 points on average
+in short runs of a million games, which they slow down by 5 to 8%. Use `-hints 0`
+to do without them.
+
+With `-shape -hints 4`, the hints also look at what surrounds the groups. The
+search plays about a quarter fewer games, and wasn't better on average in 16mn
+runs on four boards, but it found the best solutions of 14 of the 20 boards.
 
 Runs still vary by up to 400 points on a single board. For reference,
 [Negrevergne and Cazenave](https://www.lamsade.dauphine.fr/~bnegrevergne/webpage/documents/2017_nrpa.pdf)

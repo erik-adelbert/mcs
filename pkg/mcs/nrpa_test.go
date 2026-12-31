@@ -105,6 +105,50 @@ func TestWorker_selectLegal(t *testing.T) {
 	}
 }
 
+func TestWorker_hint(t *testing.T) {
+	// GG at the top is the only tile to move no block, VV the last one of its
+	// color.
+	board := samegame.NewSameBoard(3, 7)
+	board.Load([]string{"GRGGYRR", "BBYYGRB", "RRGGVVB"})
+
+	var tiler chaingame.Tiler
+	tiles := tiler.Tiles(board.Board)
+
+	for _, c := range []struct {
+		hints          float64
+		blocks         int // left on the board
+		top, pair, end float64
+	}{
+		{0, 200, 0, 0, 0},
+		{1, 200, -1.1, -1.2, 0},
+		{1, 100, -1.4, -1.35, 0},
+		{1, 50, -0.4, -0.4, 1.05},
+		{2, 50, -0.8, -0.8, 2.1},
+	} {
+		w := worker{searcher: &searcher{NRPA: NRPA{PairsAfter: 10, Penalty: 4, Hints: c.hints}, taboo: chaingame.Red}, position: board.Board}
+		w.count(board.Board)
+		w.left[chaingame.AllColors] = c.blocks
+		w.selectLegal(tiles, tiler.Colors(), 11)
+
+		for k, i := range w.legal {
+			want := 0.0
+			switch row, color := tiles[i][0].Row(), tiler.Colors()[i]; {
+			case color == chaingame.Red && len(tiles[i]) == 3:
+				want = -4 // held back by the taboo rule, the hints don't matter
+			case color == chaingame.Red:
+				want = c.pair
+			case color == chaingame.Green && row == 0:
+				want = c.top
+			case color == chaingame.Violet:
+				want = c.end
+			}
+			if got := w.biases[k]; got != want {
+				t.Errorf("hints %g, %d blocks, tile %v: wanted %g, got %g", c.hints, c.blocks, tiles[i], want, got)
+			}
+		}
+	}
+}
+
 // The returned game must be playable to its end and worth the announced score,
 // even when there's no time to search.
 func TestNRPA_Search(t *testing.T) {
@@ -113,7 +157,10 @@ func TestNRPA_Search(t *testing.T) {
 
 	for _, shared := range []bool{false, true} {
 		for _, penalty := range []float64{math.Inf(1), 2} {
-			search := NRPA{Level: 2, Iterations: 10, Alpha: 1, PairsAfter: 10, Penalty: penalty, Workers: 3, Shared: shared}
+			search := NRPA{Level: 2, Iterations: 10, Alpha: 1, PairsAfter: 10, Penalty: penalty, Hints: 3, Workers: 3, Shared: shared}
+			testNRPA(t, search, board)
+
+			search.Shape = true
 			testNRPA(t, search, board)
 		}
 	}
@@ -128,17 +175,63 @@ func testNRPA(t *testing.T, search NRPA, board samegame.SameBoard) {
 			t.Errorf("%v shared %v: every worker should play, got %d games", duration, search.Shared, playouts)
 		}
 
-		state, score := initial.Clone(), 0.0
-		for _, move := range game.Moves() {
-			score += Move(move).Score()
-			state = state.Play(Move(move))
-		}
+		checkGame(t, initial, game)
+	}
+}
 
-		if left := state.Moves().Len(); left != 0 {
-			t.Errorf("%v: the game isn't over, %d moves left", duration, left)
-		}
-		if score += state.Score(); score != game.Score() {
-			t.Errorf("%v: announced %g, replayed %g", duration, game.Score(), score)
+// checkGame plays a game from the initial state.
+func checkGame(t *testing.T, initial GameState, game Decision) {
+	t.Helper()
+
+	state, score := initial.Clone(), 0.0
+	for _, move := range game.Moves() {
+		score += Move(move).Score()
+		state = state.Play(Move(move))
+	}
+
+	if left := state.Moves().Len(); left != 0 {
+		t.Errorf("the game isn't over, %d moves left", left)
+	}
+	if score += state.Score(); score != game.Score() {
+		t.Errorf("announced %g, replayed %g", game.Score(), score)
+	}
+}
+
+// A polished game is still a game, at least as good as before.
+func TestNRPA_Polish(t *testing.T) {
+	board := newTestWorker().start
+	initial := GameState(samegame.SameBoard{Board: board, Histogram: board.Histogram()})
+
+	search := NRPA{Level: 1, Iterations: 20, Alpha: 1, PairsAfter: 10, Penalty: 4, Workers: 3}
+	game, _ := search.Search(initial, 0)
+	before := game.String()
+
+	better, playouts := search.Polish(initial, game, 200*time.Millisecond)
+	checkGame(t, initial, better)
+
+	if better.Score() <= game.Score() || playouts == 0 {
+		t.Errorf("%d games didn't improve %g", playouts, game.Score())
+	}
+	if game.String() != before {
+		t.Error("the initial game has been modified")
+	}
+}
+
+func TestLargestColor(t *testing.T) {
+	board := samegame.NewSameBoard(2, 6)
+	board.Load([]string{"RRGRRB", "GGGRBB"})
+
+	// Without the 4 green blocks, the 5 red ones make a single tile.
+	green := board.TileAt(1, 0)
+	red := board.Board.Clone().Remove(green).TileAt(1, 0)
+	if len(green) != 4 || len(red) != 5 {
+		t.Fatalf("wanted tiles of 4 and 5 blocks, got %v and %v", green, red)
+	}
+
+	moves := MoveSequence{samegame.Move(green), samegame.Move(red)}
+	for n, want := range map[int]chaingame.Color{0: chaingame.NoColor, 1: chaingame.Green, 2: chaingame.Red} {
+		if got := largestColor(board.Board.Clone(), moves[:n]); got != want {
+			t.Errorf("%d moves: wanted %v, got %v", n, want, got)
 		}
 	}
 }
@@ -180,5 +273,20 @@ func BenchmarkNRPA(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		w.search(1, &blank) // 100 playouts and as many adaptations
+	}
+}
+
+// At level 1, several games can be played before each learning step.
+func TestWorker_searchPlayouts(t *testing.T) {
+	for playouts, want := range map[int]int64{0: 100, 1: 100, 4: 400} {
+		w := newTestWorker()
+		w.Playouts = playouts
+
+		var blank policy
+		w.search(1, &blank)
+
+		if w.playouts != want {
+			t.Errorf("%d playouts per step: wanted %d games, got %d", playouts, want, w.playouts)
+		}
 	}
 }
