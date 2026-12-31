@@ -68,21 +68,17 @@ func main() {
 	}
 
 	h, w, board := load(input)
-	b := samegame.NewSameBoard(h, w)
+	b := chaingame.NewGame(h, w, samegame.Rules{})
 	b.Load(board)
 
 	writeln(writer, b.String())
 	flush(writer)
 
 	{ // Everything has been taken care of, this is the core code:
-		gs := mcs.GameState(b)
-
-		policies := []mcs.GamePolicy{
-			mcs.GamePolicy(samegame.TabooColor),
-		}
+		policies := []chaingame.Policy{chaingame.TabooColor}
 
 		mcs.MaxNodes = *nodes
-		root := mcs.NewRoot(gs, ε, C, W)
+		root := mcs.NewRoot(b, ε, C, W)
 
 		start := time.Now()
 		result := mcs.ConfidentSearch(root, policies, timeout)
@@ -90,7 +86,7 @@ func main() {
 
 		save(result)
 
-		replay(writer, b, result)
+		replay(writer, b.Clone(), result)
 
 		writeln(writer, fmt.Sprintf("UCT took %v value: %v (%d nodes)", elapsed, result.Score(), mcs.NodeCount()))
 		flush(writer)
@@ -140,11 +136,11 @@ func load(fname *string) (h, w int, board []string) {
 	return
 }
 
-func replay(writer *bufio.Writer, b samegame.SameBoard, solution mcs.Decision) {
+func replay(writer *bufio.Writer, b chaingame.Game, solution mcs.Decision) {
 	moves := solution.Moves()
 	for i, tile := range moves {
-		color := b.TileColor(chaingame.Tile(tile))
-		b = b.Remove(chaingame.Tile(tile))
+		color := b.TileColor(tile)
+		b = b.Remove(tile)
 
 		writeln(writer, fmt.Sprintf("\n#%d Removed: %s", i+1, color.AnsiColoredString(tile.String())))
 		writeln(writer, b.String())

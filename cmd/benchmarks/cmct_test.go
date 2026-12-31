@@ -14,6 +14,7 @@ import (
 	"log"
 	"mcs/bencher"
 	"mcs/games/samegame"
+	"mcs/pkg/chaingame"
 	"mcs/pkg/mcs"
 	"net/http"
 	_ "net/http/pprof"
@@ -58,9 +59,9 @@ func TestSameGameStandardSet(t *testing.T) {
 	//searchers[2].SetFun(mcs.ConfidentSearch)
 
 	// 1...
-	policies := []mcs.GamePolicy{
-		samegame.TabooColor,
-		samegame.TabooColor,
+	policies := []chaingame.Policy{
+		chaingame.TabooColor,
+		chaingame.TabooColor,
 	}
 
 	constants := []struct{ ε, C, W float64 }{
@@ -145,7 +146,7 @@ func flusher(writer *bufio.Writer) {
 	}
 }
 
-func load(name string) mcs.GameState {
+func load(name string) chaingame.Game {
 	file, err := os.Open(name)
 	if err != nil {
 		panic(err)
@@ -164,8 +165,8 @@ func load(name string) mcs.GameState {
 		board = append(board, readln(reader))
 	}
 
-	b := samegame.NewSameBoard(h, w)
-	b.Load(board)
+	game := chaingame.NewGame(h, w, samegame.Rules{})
+	game.Load(board)
 
-	return mcs.GameState(samegame.State(b))
+	return game
 }

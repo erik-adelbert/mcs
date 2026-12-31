@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"mcs/games/samegame"
 	"mcs/pkg/chaingame"
 )
 
@@ -23,11 +22,11 @@ import (
 //
 // Each worker runs its own searches. A game as good as the best one replaces it,
 // to get away from it little by little.
-func (n NRPA) Polish(initial GameState, game Decision, duration time.Duration) (Decision, int64) {
+func (n NRPA) Polish(initial chaingame.Game, game Decision, duration time.Duration) (Decision, int64) {
 	done := make(chan struct{})
 	time.AfterFunc(duration, func() { close(done) })
 
-	board := samegame.SameBoard(initial).Board
+	board := initial.Board
 
 	var (
 		mutex    sync.Mutex
@@ -36,7 +35,7 @@ func (n NRPA) Polish(initial GameState, game Decision, duration time.Duration) (
 		playouts int64
 	)
 
-	if best.Moves().Len() == 0 {
+	if len(best.moves) == 0 {
 		return best, 0
 	}
 
@@ -61,11 +60,11 @@ func (n NRPA) Polish(initial GameState, game Decision, duration time.Duration) (
 
 				start, score := board.CopyTo(storage), 0.0
 				for _, move := range moves[:cut] {
-					start = start.Remove(chaingame.Tile(move))
-					score += samegame.Move(move).Score()
+					start = start.Remove(move)
+					score += initial.Rules.Move(len(move))
 				}
 
-				w.searcher = newSearcher(rest, start, done)
+				w.searcher = newSearcher(rest, start, initial.Rules, done)
 
 				r := w.search(n.Level, &blank)
 				score += r.score
@@ -89,13 +88,11 @@ func (n NRPA) Polish(initial GameState, game Decision, duration time.Duration) (
 
 // largestColor plays a game on the board and returns the color of its largest
 // tile.
-func largestColor(board chaingame.Board, moves MoveSequence) (color chaingame.Color) {
+func largestColor(board chaingame.Board, moves []chaingame.Tile) (color chaingame.Color) {
 	largest := 0
-	for _, move := range moves {
-		tile := chaingame.Tile(move)
-
+	for _, tile := range moves {
 		if len(tile) > largest {
-			largest, color = len(tile), samegame.SameBoard{Board: board}.TileColor(tile)
+			largest, color = len(tile), board.TileColor(tile)
 		}
 
 		board = board.Remove(tile)

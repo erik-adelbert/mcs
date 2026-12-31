@@ -14,7 +14,7 @@ import (
 
 // ConfidentSearch implements a classical UCT as specified in [2006 Kocsis, Szepesvári]
 // see http://ggp.stanford.edu/readings/uct.pdf
-func ConfidentSearch(root *Node, policies []GamePolicy, duration time.Duration) Decision {
+func ConfidentSearch(root *Node, policies []chaingame.Policy, duration time.Duration) Decision {
 
 	if root == nil {
 		// TODO: error handling
@@ -41,35 +41,8 @@ func ConfidentSearch(root *Node, policies []GamePolicy, duration time.Duration) 
 			return tree.Best()
 
 		default:
-
-			var score float64
-			var moves MoveSequence
-
-			node := tree
-
-			for node.canDescend() {
-				node = node.Downselect()
-
-				move := node.Edge()
-				moves = moves.Enqueue(move)
-
-				score += move.Score()
-			}
-
-			if child := node.grow(); child != nil {
-				node = child
-
-				move := node.Edge()
-				moves = moves.Enqueue(move)
-
-				score += move.Score()
-			}
-
-			clone := node.State().Clone()
-			sampled := clone.sampleWith(&tiler, done, policies[0])
-
-			sampled.moves = moves.Join(sampled.moves)
-			sampled.score += score
+			node, path := tree.descend()
+			sampled := path.Join(sample(node.State().Clone(), &tiler, done, policies[0]))
 
 			node.UpdateTree(sampled)
 		}

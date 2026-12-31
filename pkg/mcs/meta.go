@@ -7,6 +7,8 @@ package mcs
 import (
 	"log"
 	"time"
+
+	"mcs/pkg/chaingame"
 )
 
 const slot = 10 * time.Minute
@@ -29,7 +31,7 @@ var Restarts = 0
 
 // MetaSearch splits allowed thinking time into time slots. A new search is launched
 // for each time slot (cycle) and the best result is returned.
-func MetaSearch(root *Node, policies []GamePolicy, duration time.Duration) Decision {
+func MetaSearch(root *Node, policies []chaingame.Policy, duration time.Duration) Decision {
 	var best Decision
 
 	cycle := metaCycle(duration)

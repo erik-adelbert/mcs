@@ -183,6 +183,14 @@ func (b Board) TileAt(r, c int) Tile {
 	return nil
 }
 
+// TileColor returns the color of a tile, the one of its first block.
+func (b Board) TileColor(t Tile) Color {
+	if len(t) == 0 {
+		return NoColor
+	}
+	return b[t[0].r][t[0].c]
+}
+
 // Remove a tile from the board, in place and without allocating: the tile's
 // blocks are deleted, the blocks above them fall down, empty columns are closed
 // and empty rows dropped. This emulates perfectly the physics of clickomania.

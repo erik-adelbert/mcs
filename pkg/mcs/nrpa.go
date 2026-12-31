@@ -16,7 +16,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"mcs/games/samegame"
 	"mcs/pkg/chaingame"
 )
 
@@ -78,12 +77,12 @@ func (r *rollout) reset() {
 }
 
 // moves returns an independent copy of the moves of the game.
-func (r *rollout) moves() MoveSequence {
-	moves := make(MoveSequence, len(r.ends))
+func (r *rollout) moves() []chaingame.Tile {
+	moves := make([]chaingame.Tile, len(r.ends))
 
 	start := 0
 	for i, end := range r.ends {
-		moves[i] = samegame.Move(slices.Clone(r.blocks[start:end]))
+		moves[i] = slices.Clone(r.blocks[start:end])
 		start = end
 	}
 	return moves
@@ -93,6 +92,7 @@ type searcher struct {
 	NRPA
 
 	start chaingame.Board
+	rules chaingame.Rules
 	taboo chaingame.Color
 	done  <-chan struct{}
 
@@ -116,11 +116,11 @@ type sharedSearch struct {
 // Search plays games from the initial state until the duration has elapsed and
 // returns the best one with the number of games played. Searches are run one
 // after the other, each starting from a blank policy.
-func (n NRPA) Search(initial GameState, duration time.Duration) (Decision, int64) {
+func (n NRPA) Search(initial chaingame.Game, duration time.Duration) (Decision, int64) {
 	done := make(chan struct{})
 	time.AfterFunc(duration, func() { close(done) })
 
-	s := newSearcher(n, samegame.SameBoard(initial).Board, done)
+	s := newSearcher(n, initial.Board, initial.Rules, done)
 
 	var wg sync.WaitGroup
 	for range n.Workers {
@@ -148,8 +148,8 @@ func (n NRPA) Search(initial GameState, duration time.Duration) (Decision, int64
 }
 
 // newSearcher prepares the search of a board.
-func newSearcher(n NRPA, board chaingame.Board, done <-chan struct{}) *searcher {
-	s := &searcher{NRPA: n, start: board, taboo: n.Taboo, done: done}
+func newSearcher(n NRPA, board chaingame.Board, rules chaingame.Rules, done <-chan struct{}) *searcher {
+	s := &searcher{NRPA: n, start: board, rules: rules, taboo: n.Taboo, done: done}
 	s.bound.Store(math.Float64bits(math.Inf(-1)))
 
 	if h, w := board.Dims(); h > maxRows || w > maxColumns {
@@ -342,7 +342,7 @@ func (w *worker) playout(pol *policy, r *rollout) {
 		r.blocks = append(r.blocks, tile...)
 		r.ends = append(r.ends, len(r.blocks))
 		r.chosen = append(r.chosen, i)
-		r.score += samegame.Move(tile).Score()
+		r.score += w.rules.Move(len(tile))
 
 		w.left[w.tiler.Colors()[w.legal[i]]] -= len(tile)
 		w.left[chaingame.AllColors] -= len(tile)
@@ -357,7 +357,7 @@ func (w *worker) playout(pol *policy, r *rollout) {
 			}
 		}
 	}
-	r.score += samegame.EndScore(float64(left))
+	r.score += w.rules.End(left, board.Cap())
 
 	r.played = true
 	w.playouts++

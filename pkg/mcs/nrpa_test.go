@@ -78,7 +78,7 @@ func TestPolicy_adaptBiased(t *testing.T) {
 
 // The taboo rule removes tiles, or lowers their weights.
 func TestWorker_selectLegal(t *testing.T) {
-	board := samegame.NewSameBoard(2, 6)
+	board := chaingame.NewGame(2, 6, samegame.Rules{})
 	board.Load([]string{"RRGRRB", "GGGRBB"}) // tiles: RR, GGGG, RRR, BBB
 
 	var tiler chaingame.Tiler
@@ -108,7 +108,7 @@ func TestWorker_selectLegal(t *testing.T) {
 func TestWorker_hint(t *testing.T) {
 	// GG at the top is the only tile to move no block, VV the last one of its
 	// color.
-	board := samegame.NewSameBoard(3, 7)
+	board := chaingame.NewGame(3, 7, samegame.Rules{})
 	board.Load([]string{"GRGGYRR", "BBYYGRB", "RRGGVVB"})
 
 	var tiler chaingame.Tiler
@@ -152,7 +152,7 @@ func TestWorker_hint(t *testing.T) {
 // The returned game must be playable to its end and worth the announced score,
 // even when there's no time to search.
 func TestNRPA_Search(t *testing.T) {
-	board := samegame.NewSameBoard(4, 4)
+	board := chaingame.NewGame(4, 4, samegame.Rules{})
 	board.Load([]string{"RRGB", "BGBG", "GGRR", "BRBB"})
 
 	for _, shared := range []bool{false, true} {
@@ -166,9 +166,9 @@ func TestNRPA_Search(t *testing.T) {
 	}
 }
 
-func testNRPA(t *testing.T, search NRPA, board samegame.SameBoard) {
+func testNRPA(t *testing.T, search NRPA, board chaingame.Game) {
 	for _, duration := range []time.Duration{0, 50 * time.Millisecond} {
-		initial := GameState(board).Clone()
+		initial := board.Clone()
 		game, playouts := search.Search(initial, duration)
 
 		if playouts < int64(search.Workers) {
@@ -180,16 +180,16 @@ func testNRPA(t *testing.T, search NRPA, board samegame.SameBoard) {
 }
 
 // checkGame plays a game from the initial state.
-func checkGame(t *testing.T, initial GameState, game Decision) {
+func checkGame(t *testing.T, initial chaingame.Game, game Decision) {
 	t.Helper()
 
 	state, score := initial.Clone(), 0.0
 	for _, move := range game.Moves() {
-		score += Move(move).Score()
-		state = state.Play(Move(move))
+		score += state.Rules.Move(len(move))
+		state = state.Remove(move)
 	}
 
-	if left := state.Moves().Len(); left != 0 {
+	if left := len(state.Tiles()); left != 0 {
 		t.Errorf("the game isn't over, %d moves left", left)
 	}
 	if score += state.Score(); score != game.Score() {
@@ -200,7 +200,7 @@ func checkGame(t *testing.T, initial GameState, game Decision) {
 // A polished game is still a game, at least as good as before.
 func TestNRPA_Polish(t *testing.T) {
 	board := newTestWorker().start
-	initial := GameState(samegame.SameBoard{Board: board, Histogram: board.Histogram()})
+	initial := chaingame.Game{Board: board, Histogram: board.Histogram(), Rules: samegame.Rules{}}
 
 	search := NRPA{Level: 1, Iterations: 20, Alpha: 1, PairsAfter: 10, Penalty: 4, Workers: 3}
 	game, _ := search.Search(initial, 0)
@@ -218,7 +218,7 @@ func TestNRPA_Polish(t *testing.T) {
 }
 
 func TestLargestColor(t *testing.T) {
-	board := samegame.NewSameBoard(2, 6)
+	board := chaingame.NewGame(2, 6, samegame.Rules{})
 	board.Load([]string{"RRGRRB", "GGGRBB"})
 
 	// Without the 4 green blocks, the 5 red ones make a single tile.
@@ -228,7 +228,7 @@ func TestLargestColor(t *testing.T) {
 		t.Fatalf("wanted tiles of 4 and 5 blocks, got %v and %v", green, red)
 	}
 
-	moves := MoveSequence{samegame.Move(green), samegame.Move(red)}
+	moves := []chaingame.Tile{green, red}
 	for n, want := range map[int]chaingame.Color{0: chaingame.NoColor, 1: chaingame.Green, 2: chaingame.Red} {
 		if got := largestColor(board.Board.Clone(), moves[:n]); got != want {
 			t.Errorf("%d moves: wanted %v, got %v", n, want, got)
@@ -237,7 +237,7 @@ func TestLargestColor(t *testing.T) {
 }
 
 func newTestWorker() *worker {
-	board := samegame.NewSameBoard(15, 15)
+	board := chaingame.NewGame(15, 15, samegame.Rules{})
 
 	// Always the same board, to compare benchmarks.
 	rng := rand.New(rand.NewSource(1))
@@ -247,7 +247,7 @@ func newTestWorker() *worker {
 		}
 	}
 
-	s := &searcher{NRPA: NRPA{Level: 1, Iterations: 100, Alpha: 1, PairsAfter: 10, Penalty: math.Inf(1)}, start: board.Board, taboo: 1}
+	s := &searcher{NRPA: NRPA{Level: 1, Iterations: 100, Alpha: 1, PairsAfter: 10, Penalty: math.Inf(1)}, start: board.Board, rules: board.Rules, taboo: 1}
 	s.bound.Store(math.Float64bits(math.Inf(-1)))
 
 	return &worker{searcher: s, board: s.start.Clone(), rollouts: make([]rollout, 2), policies: make([]policy, 2)}

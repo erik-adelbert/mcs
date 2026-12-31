@@ -45,7 +45,7 @@ type job struct {
 // see:
 // high scores are on http://www.js-games.de/eng/highscores/samegame/lx (results registered as cmct)
 // http://citeseerx.ist.psu.edu/viewdoc/download?doi=10.1.1.159.4373&rep=rep1&type=pdf
-func ConcurrentSearch(root *Node, policies []GamePolicy, duration time.Duration) Decision {
+func ConcurrentSearch(root *Node, policies []chaingame.Policy, duration time.Duration) Decision {
 	if root == nil {
 		// TODO: error handling
 		panic("no root")
@@ -120,10 +120,16 @@ func ConcurrentSearch(root *Node, policies []GamePolicy, duration time.Duration)
 	return tree.Best()
 }
 
+// sample plays a game to its end. It modifies the game.
+func sample(game chaingame.Game, tiler *chaingame.Tiler, done <-chan struct{}, policy chaingame.Policy) Decision {
+	score, moves := game.Sample(tiler, done, policy)
+	return Decision{moves: moves, score: score}
+}
+
 // A sampler is the slowest performer of the asynchronous pipeline. This is why there are many
 // more samplers than other kinds of goroutine: the assumption is that loading up the pipeline
 // with simulation will eventually reduce dead time in walkers and updaters.
-func sampler(done <-chan struct{}, policies []GamePolicy, position <-chan job, outcome chan<- job) {
+func sampler(done <-chan struct{}, policies []chaingame.Policy, position <-chan job, outcome chan<- job) {
 
 	var tiler chaingame.Tiler // scratch buffers reused by every playout
 
@@ -145,7 +151,7 @@ func sampler(done <-chan struct{}, policies []GamePolicy, position <-chan job, o
 			continue
 		}
 
-		sampled := decision.Join(state.sampleWith(&tiler, done, policies[0]))
+		sampled := decision.Join(sample(state, &tiler, done, policies[0]))
 
 		// Set the status before handing over the node: once sent, it belongs
 		// to an updater which sets it back to idle.
@@ -188,26 +194,7 @@ func walker(done <-chan struct{}, root *Node, position chan<- job) {
 		default:
 		}
 
-		var score float64
-		var moves MoveSequence
-
-		node := root
-
-		for node.canDescend() {
-			node = node.Downselect()
-
-			move := node.Edge()
-			moves = moves.Enqueue(move)
-			score += move.Score()
-		}
-
-		if child := node.grow(); child != nil {
-			node = child
-
-			move := node.Edge()
-			moves = moves.Enqueue(move)
-			score += move.Score()
-		}
+		node, path := root.descend()
 
 		// Selection only looks for idle nodes, another walker may have taken
 		// this one since: walk again.
@@ -219,7 +206,7 @@ func walker(done <-chan struct{}, root *Node, position chan<- job) {
 		select {
 		case <-done:
 			return
-		case position <- job{node, Decision{score: score, moves: moves}}:
+		case position <- job{node, path}:
 		}
 	}
 }

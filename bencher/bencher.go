@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"io"
 	"log"
+	"mcs/pkg/chaingame"
 	"mcs/pkg/mcs"
 	"time"
 )
@@ -84,14 +85,14 @@ func (g *Game) SetS(s *Searcher) {
 
 type Problem struct {
 	name    string
-	initial mcs.GameState
+	initial chaingame.Game
 }
 
 func NewProblem(name string) *Problem {
 	return &Problem{name: name}
 }
 
-func (p *Problem) Initial() mcs.GameState {
+func (p *Problem) Initial() chaingame.Game {
 	return p.initial
 }
 
@@ -99,7 +100,7 @@ func (p *Problem) Name() string {
 	return p.name
 }
 
-func (p *Problem) SetInitial(initial mcs.GameState) {
+func (p *Problem) SetInitial(initial chaingame.Game) {
 	p.initial = initial
 }
 
@@ -108,7 +109,7 @@ type Searcher struct {
 
 	fun mcs.Search
 
-	policies []mcs.GamePolicy
+	policies []chaingame.Policy
 
 	ε float64
 	c float64
@@ -131,7 +132,7 @@ func (s *Searcher) Name() string {
 	return s.name
 }
 
-func (s *Searcher) Policies() []mcs.GamePolicy {
+func (s *Searcher) Policies() []chaingame.Policy {
 	return s.policies
 }
 
@@ -147,7 +148,7 @@ func (s *Searcher) SetFun(fun mcs.Search) {
 	s.fun = fun
 }
 
-func (s *Searcher) SetPolicies(policies []mcs.GamePolicy) {
+func (s *Searcher) SetPolicies(policies []chaingame.Policy) {
 	s.policies = policies
 }
 

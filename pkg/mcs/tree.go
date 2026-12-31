@@ -15,6 +15,8 @@ import (
 	"math/rand"
 	"strings"
 	"sync/atomic"
+
+	"mcs/pkg/chaingame"
 )
 
 // VisitThreshold is the minimal number of simulations a position has to go through
@@ -99,15 +101,15 @@ func (ns NodeStatus) String() string {
 type Node struct {
 	spinlock // guards the fields below, don't copy a node
 
-	edge   Move
+	edge   chaingame.Tile
 	depth  int
 	status NodeStatus
 
 	up   *Node
 	down []*Node
 
-	hand  MoveSet
-	state GameState
+	hand  chaingame.ColorTiles // moves which haven't been expanded yet
+	state chaingame.Game
 
 	best Decision
 
@@ -136,7 +138,7 @@ func CloneRoot(root *Node) *Node {
 
 // GrowTree expands a root node in order to bootstrap a search.
 func GrowTree(root *Node) *Node {
-	if root == nil || root.hand.Len() == 0 {
+	if root == nil || root.hand.Len(chaingame.AllColors) == 0 {
 		// TODO: error  handling
 		panic("no moves")
 	}
@@ -147,7 +149,7 @@ func GrowTree(root *Node) *Node {
 }
 
 // NewNode allocates a Monte-Carlo tree node.
-func NewNode(up *Node, edge Move, state GameState, hand MoveSet, ε, c, w float64) *Node {
+func NewNode(up *Node, edge chaingame.Tile, state chaingame.Game, hand chaingame.ColorTiles, ε, c, w float64) *Node {
 	nodeCountInc()
 
 	depth := 0
@@ -181,7 +183,7 @@ func NewNode(up *Node, edge Move, state GameState, hand MoveSet, ε, c, w float6
 
 // NewRoot initializes a node with an initial position and various constants used
 // during the search.
-func NewRoot(initial GameState, ε, c, w float64) *Node {
+func NewRoot(initial chaingame.Game, ε, c, w float64) *Node {
 	return NewNode(nil, nil, initial, initial.Moves(), ε, c, w)
 }
 
@@ -294,7 +296,7 @@ func (n *Node) pickIdle(greedy bool) (picked *Node) {
 }
 
 // Edge returns the move which leads to the calling node.
-func (n *Node) Edge() Move {
+func (n *Node) Edge() chaingame.Tile {
 	if n == nil {
 		return nil
 	}
@@ -319,8 +321,8 @@ func (n *Node) Evaluate() float64 {
 }
 
 // ExpandOne creates and links a new children to the calling node.
-func (n *Node) ExpandOne(move Move) *Node {
-	state := n.State().Clone().Play(move)
+func (n *Node) ExpandOne(move chaingame.Tile) *Node {
+	state := n.State().Clone().Remove(move)
 	moves := state.Moves()
 
 	node := NewNode(n, move, state, moves, n.ε, n.c, n.w)
@@ -337,14 +339,14 @@ func (n *Node) ExpandOne(move Move) *Node {
 // ExpandAll creates and links children for every legal move from
 // the position of the calling node.
 func (n *Node) ExpandAll(value float64) {
-	for _, move := range n.Hand().List() {
+	for _, move := range n.Hand().Tiles(chaingame.AllColors) {
 		node := n.ExpandOne(move)
 		node.SetValue(value)
 	}
 
 	n.Lock()
 	{
-		n.hand = MoveSet{}
+		n.hand = nil
 	}
 	n.Unlock()
 }
@@ -359,11 +361,35 @@ func (n *Node) grow() *Node {
 
 	// The hand may be empty: the game is over, or another walker drew the last move.
 	move := n.RandomNewEdge()
-	if move.Len() == 0 {
+	if len(move) == 0 {
 		return nil
 	}
 
 	return n.ExpandOne(move)
+}
+
+// descend walks down the tree from the calling node, expanding a child on the
+// way out if it's time to. It returns the node it reaches, with the moves which
+// lead there and their score.
+func (n *Node) descend() (*Node, Decision) {
+	var path Decision
+
+	step := func(child *Node) {
+		n = child
+
+		move := n.Edge()
+		path.moves = append(path.moves, move)
+		path.score += n.state.Rules.Move(len(move))
+	}
+
+	for n.canDescend() {
+		step(n.Downselect())
+	}
+	if child := n.grow(); child != nil {
+		step(child)
+	}
+
+	return n, path
 }
 
 // full tells whether the tree of the calling node has reached its size limit.
@@ -389,7 +415,7 @@ func (n *Node) canDescend() bool {
 }
 
 // Hand lists all the legal moves for the calling node.
-func (n *Node) Hand() MoveSet {
+func (n *Node) Hand() chaingame.ColorTiles {
 	n.Lock()
 	defer n.Unlock()
 	{
@@ -407,7 +433,7 @@ func (n *Node) IsExpanded() bool {
 	n.Lock()
 	defer n.Unlock()
 	{
-		return n.hand.Len() == 0 && len(n.down) > 0
+		return n.hand.Len(chaingame.AllColors) == 0 && len(n.down) > 0
 	}
 }
 
@@ -420,7 +446,7 @@ func (n *Node) IsFringe() bool {
 	n.Lock()
 	defer n.Unlock()
 	{
-		return len(n.down) == 0 && n.hand.Len() > 0
+		return len(n.down) == 0 && n.hand.Len(chaingame.AllColors) > 0
 	}
 }
 
@@ -434,7 +460,7 @@ func (n *Node) IsTerminal() bool {
 	n.Lock()
 	defer n.Unlock()
 	{
-		return len(n.down) == 0 && n.hand.Len() == 1
+		return len(n.down) == 0 && n.hand.Len(chaingame.AllColors) == 1
 	}
 }
 
@@ -448,10 +474,10 @@ func (n *Node) Mean() float64 {
 }
 
 // RandomNewEdge removes and return a move from the calling node's hand.
-func (n *Node) RandomNewEdge() (move Move) {
+func (n *Node) RandomNewEdge() (move chaingame.Tile) {
 	n.Lock()
 	{
-		move, n.hand = n.hand.Draw()
+		move = n.hand.PickTile(chaingame.NoColor)
 	}
 	n.Unlock()
 
@@ -486,7 +512,7 @@ func (n *Node) SetValue(value float64) {
 }
 
 // State returns the position associated to the calling node.
-func (n *Node) State() GameState {
+func (n *Node) State() chaingame.Game {
 	return n.state
 }
 
@@ -620,7 +646,7 @@ func (n *Node) UpdateTree(decision Decision) {
 			n.mean = cur
 
 			// Scores can be negative: the first decision is recorded whatever it is.
-			if n.best.Moves().Len() == 0 || score > n.best.Score() {
+			if len(n.best.moves) == 0 || score > n.best.Score() {
 				n.best = decision
 			}
 		}

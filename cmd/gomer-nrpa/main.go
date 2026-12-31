@@ -52,7 +52,7 @@ func main() {
 	writer := bufio.NewWriterSize(os.Stdout, 1*KB)
 
 	h, w, board := load(input)
-	b := samegame.NewSameBoard(h, w)
+	b := chaingame.NewGame(h, w, samegame.Rules{})
 	b.Load(board)
 
 	writeln(writer, b.String())
@@ -61,19 +61,19 @@ func main() {
 	search := mcs.NRPA{Level: *level, Iterations: *iters, Playouts: *playouts, Alpha: *alpha, PairsAfter: *pairs, Taboo: tabooColor(), Penalty: *penalty, Hints: *hints, Shape: *shape, Workers: *workers, Shared: *share}
 
 	start := time.Now()
-	result, played := run(search, mcs.GameState(b))
+	result, played := run(search, b)
 	elapsed := time.Since(start)
 
 	save(result)
 
-	replay(writer, b, result)
+	replay(writer, b.Clone(), result)
 
 	writeln(writer, fmt.Sprintf("NRPA took %v value: %v (%d playouts)", elapsed, result.Score(), played))
 	flush(writer)
 }
 
 // run searches from scratch, or from the best solution with -polish.
-func run(search mcs.NRPA, initial mcs.GameState) (mcs.Decision, int64) {
+func run(search mcs.NRPA, initial chaingame.Game) (mcs.Decision, int64) {
 	if !*polish {
 		return search.Search(initial, *duration)
 	}
@@ -140,11 +140,11 @@ func load(fname *string) (h, w int, board []string) {
 	return
 }
 
-func replay(writer *bufio.Writer, b samegame.SameBoard, solution mcs.Decision) {
+func replay(writer *bufio.Writer, b chaingame.Game, solution mcs.Decision) {
 	moves := solution.Moves()
 	for i, tile := range moves {
-		color := b.TileColor(chaingame.Tile(tile))
-		b = b.Remove(chaingame.Tile(tile))
+		color := b.TileColor(tile)
+		b = b.Remove(tile)
 
 		writeln(writer, fmt.Sprintf("\n#%d Removed: %s", i+1, color.AnsiColoredString(tile.String())))
 		writeln(writer, b.String())

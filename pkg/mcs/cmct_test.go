@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"mcs/games/clickomania"
 	"mcs/games/samegame"
+	"mcs/pkg/chaingame"
 )
 
 func TestCMCT(t *testing.T) {
@@ -21,10 +23,10 @@ func TestNCMCT(t *testing.T) {
 // A node must be marked as simulated before its outcome is handed over: an
 // updater sets it back to idle, and a late write would leave it stuck.
 func TestSampler_StatusBeforeSend(t *testing.T) {
-	board := samegame.NewSameBoard(2, 3)
+	board := chaingame.NewGame(2, 3, samegame.Rules{})
 	board.Load([]string{"RRG", "BGG"})
 
-	node := NewRoot(GameState(board), 0, 0, 0)
+	node := NewRoot(board, 0, 0, 0)
 	node.SetStatus(walked)
 
 	done := make(chan struct{})
@@ -33,7 +35,7 @@ func TestSampler_StatusBeforeSend(t *testing.T) {
 
 	position <- job{node: node}
 	close(position)
-	go sampler(done, []GamePolicy{GamePolicy(samegame.NoTaboo)}, position, outcome)
+	go sampler(done, []chaingame.Policy{chaingame.NoTaboo}, position, outcome)
 
 	deadline := time.After(time.Second)
 	for node.Status() != simulated {
@@ -54,11 +56,11 @@ func TestConcurrentSearch_Oversampling(t *testing.T) {
 	log.SetOutput(io.Discard) // every oversampling is logged
 	defer log.SetOutput(os.Stderr)
 
-	board := samegame.NewSameBoard(2, 4)
+	board := chaingame.NewGame(2, 4, samegame.Rules{})
 	board.Load([]string{"RRGB", "BGBG"})
 
-	root := NewRoot(GameState(board), 0.03, 40, 0)
-	policies := []GamePolicy{GamePolicy(samegame.TabooColor)}
+	root := NewRoot(board, 0.03, 40, 0)
+	policies := []chaingame.Policy{chaingame.TabooColor}
 	ConcurrentSearch(root, policies, 100*time.Millisecond)
 
 	root.Lock()
@@ -71,9 +73,9 @@ func TestConcurrentSearch_Oversampling(t *testing.T) {
 // Only one walker can take a node, and walkers which find nothing to take still
 // stop with the search.
 func TestWalker_Claim(t *testing.T) {
-	board := samegame.NewSameBoard(1, 2)
+	board := chaingame.NewGame(1, 2, samegame.Rules{})
 	board.Load([]string{"RR"})
-	root := NewRoot(GameState(board), 0.03, 40, 0)
+	root := NewRoot(board, 0.03, 40, 0)
 
 	if !root.claim() || root.claim() {
 		t.Fatalf("an idle node should be claimed once")
@@ -95,5 +97,27 @@ func TestWalker_Claim(t *testing.T) {
 		t.Errorf("a busy node was sent to simulation")
 	case <-time.After(5 * time.Second):
 		t.Errorf("the walker didn't stop")
+	}
+}
+
+// The searches follow the rules of the game: with the ones of clickomania,
+// clearing the board is worth 1 and the moves nothing.
+func TestSearch_Clickomania(t *testing.T) {
+	log.SetOutput(io.Discard)
+	defer log.SetOutput(os.Stderr)
+
+	for name, search := range map[string]Search{"CMCT": ConcurrentSearch, "UCT": ConfidentSearch} {
+		game := chaingame.NewGame(1, 9, clickomania.Rules{})
+		game.Load([]string{"RGGRRBBGG"}) // removing the red pair too early leaves blocks
+
+		root := NewRoot(game.Clone(), 0.03, 1, 0)
+		best := search(root, []chaingame.Policy{chaingame.NoTaboo}, 100*time.Millisecond)
+
+		for _, move := range best.Moves() {
+			game = game.Remove(move)
+		}
+		if left := len(game.Histogram); left != 0 || best.Score() != 1 {
+			t.Errorf("%s: wanted a cleared board worth 1, got %g with %d colors left", name, best.Score(), left)
+		}
 	}
 }

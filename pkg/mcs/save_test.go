@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"mcs/games/samegame"
+	"mcs/pkg/chaingame"
 )
 
 // A stored solution is only replaced by a better one.
@@ -50,9 +51,9 @@ func TestSaveBest(t *testing.T) {
 
 // A stored solution is read back as it was, and only if it can be played.
 func TestLoadBest(t *testing.T) {
-	board := samegame.NewSameBoard(4, 4)
+	board := chaingame.NewGame(4, 4, samegame.Rules{})
 	board.Load([]string{"RRGB", "BGBG", "GGRR", "BRBB"})
-	initial := GameState(board)
+	initial := board
 
 	search := NRPA{Level: 1, Iterations: 10, Alpha: 1, PairsAfter: 10, Workers: 1}
 	game, _ := search.Search(initial.Clone(), 0*time.Second)

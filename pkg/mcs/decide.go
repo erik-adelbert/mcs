@@ -8,36 +8,35 @@ package mcs
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+
+	"mcs/pkg/chaingame"
 )
 
 // Decision is made of a sequence of moves from the starting position that yields
 // the recorded score. Decisions are formed during selection/expansion and finalized
 // during games simulations.
 type Decision struct {
-	moves MoveSequence
+	moves []chaingame.Tile
 	score float64
 }
 
 // Clone returns an independent copy of a decision.
 func (d Decision) Clone() Decision {
-	var clone Decision
-
-	clone.moves = make(MoveSequence, d.Moves().Len())
-	copy(clone.moves, d.Moves())
-	clone.score = d.Score()
-	return clone
+	d.moves = slices.Clone(d.moves)
+	return d
 }
 
 // Join merges two decisions.
 func (d Decision) Join(other Decision) Decision {
-	d.moves = d.moves.Join(other.Moves())
-	d.score += other.Score()
+	d.moves = append(d.moves, other.moves...)
+	d.score += other.score
 	return d
 }
 
 // Moves is a getter.
-func (d Decision) Moves() MoveSequence {
+func (d Decision) Moves() []chaingame.Tile {
 	return d.moves
 }
 

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"mcs/games/samegame"
+	"mcs/pkg/chaingame"
 )
 
 func TestNewMCNode(t *testing.T) {
@@ -85,11 +86,11 @@ func TestMCNode_Unlock(t *testing.T) {
 
 // The best decision is recorded even when every score is negative.
 func TestMCNode_UpdateTree(t *testing.T) {
-	board := samegame.NewSameBoard(2, 4)
+	board := chaingame.NewGame(2, 4, samegame.Rules{})
 	board.Load([]string{"RRGB", "BGBG"})
 
-	root := NewRoot(GameState(board), 0, 0, 0)
-	moves := MoveSequence{}.Enqueue(root.Hand().List()[0])
+	root := NewRoot(board, 0, 0, 0)
+	moves := root.Hand().Tiles(chaingame.AllColors)[:1]
 
 	for _, step := range []struct{ score, best float64 }{
 		{-16, -16}, // first decision
@@ -98,19 +99,19 @@ func TestMCNode_UpdateTree(t *testing.T) {
 	} {
 		root.UpdateTree(Decision{moves: moves, score: step.score})
 
-		if best := root.Best(); best.Score() != step.best || best.Moves().Len() != 1 {
+		if best := root.Best(); best.Score() != step.best || len(best.Moves()) != 1 {
 			t.Fatalf("after %g: wanted 1 move scoring %g, got %d scoring %g",
-				step.score, step.best, best.Moves().Len(), best.Score())
+				step.score, step.best, len(best.Moves()), best.Score())
 		}
 	}
 }
 
 // A finished game has no move left to expand, however often it is visited.
 func TestMCNode_Grow(t *testing.T) {
-	board := samegame.NewSameBoard(2, 4)
+	board := chaingame.NewGame(2, 4, samegame.Rules{})
 	board.Load([]string{"RRGB", "BGBG"})
 
-	root := GrowTree(NewRoot(GameState(board), 0, 0, 0))
+	root := GrowTree(NewRoot(board, 0, 0, 0))
 	finished := root.Down()[0]
 	finished.visits = VisitThreshold + 1
 
@@ -125,9 +126,9 @@ func TestMCNode_Full(t *testing.T) {
 	defer func(max int) { MaxNodes = max }(MaxNodes)
 	MaxNodes = 3
 
-	board := samegame.NewSameBoard(2, 4)
+	board := chaingame.NewGame(2, 4, samegame.Rules{})
 	board.Load([]string{"RRGG", "BBYY"})
-	root := NewRoot(GameState(board), 0, 0, 0)
+	root := NewRoot(board, 0, 0, 0)
 	root.visits = VisitThreshold + 1
 
 	if root.grow() == nil || root.canDescend() {
