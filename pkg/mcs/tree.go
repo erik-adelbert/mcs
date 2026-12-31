@@ -97,7 +97,7 @@ func (ns NodeStatus) String() string {
 
 // Node composes a multi-branching tree asymptotically akin to mini-max tree.
 type Node struct {
-	*spinlock
+	spinlock // guards the fields below, don't copy a node
 
 	edge   Move
 	depth  int
@@ -167,8 +167,6 @@ func NewNode(up *Node, edge Move, state GameState, hand MoveSet, ε, c, w float6
 		ε: ε,
 		c: c,
 		w: w,
-
-		spinlock: newSpinlock(),
 	}
 
 	if up != nil {

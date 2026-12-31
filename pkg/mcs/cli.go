@@ -241,11 +241,11 @@ func (c cmd) Help() {
 }
 
 func (c cmd) Ls() {
-	node := reflect.ValueOf(*node)
+	node := reflect.TypeFor[Node]()
 
 	fields := make([]string, 0, node.NumField())
-	for i := 0; i < node.NumField(); i++ {
-		fields = append(fields, node.Type().Field(i).Name)
+	for field := range node.Fields() {
+		fields = append(fields, field.Name)
 	}
 	fields = fields[1:] // Loose the lock
 

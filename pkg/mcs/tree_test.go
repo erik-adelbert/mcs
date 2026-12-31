@@ -151,7 +151,7 @@ func TestMCNode_Full(t *testing.T) {
 // isn't greedy.
 func TestMCNode_pickIdle(t *testing.T) {
 	child := func(value float64, status NodeStatus) *Node {
-		return &Node{spinlock: newSpinlock(), value: value, status: status}
+		return &Node{value: value, status: status}
 	}
 	low, high, busy := child(math.Inf(-1), idle), child(10, idle), child(20, walked)
 	tie := child(10, idle)
@@ -184,9 +184,9 @@ func TestMCNode_pickIdle(t *testing.T) {
 
 // BenchmarkDownselect selects among the children of a node of average width.
 func BenchmarkDownselect(b *testing.B) {
-	n := &Node{spinlock: newSpinlock(), visits: 1, ε: 0.03}
+	n := &Node{visits: 1, ε: 0.03}
 	for i := range 44 {
-		n.down = append(n.down, &Node{spinlock: newSpinlock(), value: float64(i * 37 % 44)})
+		n.down = append(n.down, &Node{value: float64(i * 37 % 44)})
 	}
 
 	for b.Loop() {
