@@ -64,44 +64,6 @@ func NodeCountReset() {
 	nodeCounter.Unlock()
 }
 
-// NodeRate returns the nodes creation rate on a 10s window.
-//var NodeRate = nodometer()
-/*
-func nodometer() func() float64 {
-	lock := newSpinlock()
-
-	last := 0
-	t0 := time.Now()
-	ticker := time.NewTicker(10 * time.Second)
-
-	go func() {
-		for t := range ticker.C {
-			lock.Lock()
-			{
-				t0 = t
-				last = NodeCount()
-			}
-			lock.Unlock()
-		}
-	}()
-
-	return func() float64 {
-		var count, elapsed float64
-
-		current := NodeCount()
-
-		lock.Lock()
-		{
-			count = float64(current - last)
-			elapsed = float64(time.Since(t0).Seconds())
-		}
-		lock.Unlock()
-
-		return count / elapsed
-	}
-}
-*/
-
 // NodeStatus reflects the cycle of nodes during Monte-Carlo Searches.
 // A node is either up to date (Idle), or went through selection/expansion step (Walked),
 // has been sent to simulation (Sampling) or out of simulation (Sampled). The status is
@@ -202,8 +164,6 @@ func NewNode(up *Node, edge Move, state GameState, hand MoveSet, ε, c, w float6
 		state: state,
 		hand:  hand,
 
-		//down: make([]*Node, 0, 24), // average branching factor is 20.7
-
 		ε: ε,
 		c: c,
 		w: w,
@@ -300,8 +260,6 @@ func (n *Node) Downselect() *Node {
 	}
 	n.Unlock()
 
-	//log.Printf("downselect: %p\n", node)
-
 	return node
 }
 
@@ -374,8 +332,6 @@ func (n *Node) ExpandOne(move Move) *Node {
 		n.down = append(n.down, node)
 	}
 	n.Unlock()
-
-	//log.Printf("expand: %p\n", node)
 
 	return node
 }

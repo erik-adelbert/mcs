@@ -18,11 +18,6 @@ func (t tag) Color() Color {
 	return Color(int(t) & 0xf)
 }
 
-// ID decodes the unique ID of a tag.
-func (t tag) ID() int {
-	return int(t) >> 4
-}
-
 // tags is a collection of unique tags.
 type tags map[tag]tag
 

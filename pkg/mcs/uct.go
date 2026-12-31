@@ -75,5 +75,3 @@ func ConfidentSearch(root *Node, policies []GamePolicy, duration time.Duration) 
 		}
 	}
 }
-
-//func NestedConfidentSearch(root *Node, policies []GamePolicy, duration time.Duration) Decision {}

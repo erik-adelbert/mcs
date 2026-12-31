@@ -60,35 +60,18 @@ func (b *Benchmark) Run() error {
 	}
 	elapsed := time.Since(start)
 
-	b.out.Println(" ", mcs.Search(fun).String(), game.Name(), elapsed, mcs.NodeCount(), result)
+	b.out.Println(" ", mcs.Search(fun).String(), game.p.Name(), elapsed, mcs.NodeCount(), result)
 
 	return nil
 }
 
 type Game struct {
-	name string
-	p    *Problem
-	s    *Searcher
+	p *Problem
+	s *Searcher
 }
 
 func NewGame() *Game {
 	return &Game{}
-}
-
-func (g *Game) Name() string {
-	return g.name
-}
-
-func (g *Game) P() *Problem {
-	return g.p
-}
-
-func (g *Game) S() *Searcher {
-	return g.s
-}
-
-func (g *Game) SetName(name string) {
-	g.name = name
 }
 
 func (g *Game) SetP(p *Problem) {
@@ -118,10 +101,6 @@ func (p *Problem) Name() string {
 
 func (p *Problem) SetInitial(initial mcs.GameState) {
 	p.initial = initial
-}
-
-func (p *Problem) SetName(name string) {
-	p.name = name
 }
 
 type Searcher struct {

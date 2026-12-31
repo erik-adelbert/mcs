@@ -141,9 +141,7 @@ func sampler(done <-chan struct{}, policies []GamePolicy, position <-chan job, o
 		switch node.Status() {
 		case walked:
 			node.SetStatus(simulating)
-			//log.Printf("sampler: %v node %p\n", node.Status(), node)
 		default:
-			//log.Printf("sampler: discarding already %v node %p\n", node.Status(), node)
 			continue
 		}
 
@@ -172,11 +170,8 @@ func updater(done <-chan struct{}, outcome <-chan job) {
 		default:
 			node, decision := outcome.node, outcome.decision
 			if node != nil {
-				//log.Printf("updater: updating %v node %p", node.Status(), node)
 				node.UpdateTree(decision)
 				node.SetStatus(idle)
-			} else {
-				//log.Printf("updater: discarding %v node %p", node.Status(), node)
 			}
 		}
 	}
@@ -208,8 +203,6 @@ func walker(done <-chan struct{}, root *Node, position chan<- job) {
 
 		if child := node.grow(); child != nil {
 			node = child
-
-			//log.Printf("walker: expanded %v node %p\n", node.Status(), node)
 
 			move := node.Edge()
 			moves = moves.Enqueue(move)
