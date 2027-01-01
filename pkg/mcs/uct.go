@@ -9,7 +9,7 @@ package mcs
 import (
 	"context"
 
-	"mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
 )
 
 // ConfidentSearch implements a classical UCT as specified in [2006 Kocsis, Szepesvári]

@@ -14,10 +14,10 @@ import (
 	"os"
 	"time"
 
-	"mcs/games/clickomania"
-	"mcs/games/samegame"
-	"mcs/pkg/chaingame"
-	"mcs/pkg/mcs"
+	"github.com/erik-adelbert/mcs/games/clickomania"
+	"github.com/erik-adelbert/mcs/games/samegame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/pkg/mcs"
 )
 
 // game is what the tree searches need to know of a kind of game.

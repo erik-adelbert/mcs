@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"mcs/games/samegame"
-	"mcs/pkg/chaingame"
-	"mcs/pkg/mcs"
+	"github.com/erik-adelbert/mcs/games/samegame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/pkg/mcs"
 )
 
 func TestPolicy(t *testing.T) {

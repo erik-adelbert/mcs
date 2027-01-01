@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"mcs/pkg/chaingame"
-	"mcs/pkg/mcs"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/pkg/mcs"
 )
 
 // maxSide is the largest height or width of a board.

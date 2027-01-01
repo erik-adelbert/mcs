@@ -17,8 +17,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"mcs/pkg/chaingame"
-	"mcs/pkg/mcs"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/pkg/mcs"
 )
 
 // Params holds the parameters of a search.

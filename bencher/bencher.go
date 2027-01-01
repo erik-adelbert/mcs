@@ -11,8 +11,8 @@ import (
 	"io"
 	"time"
 
-	"mcs/pkg/chaingame"
-	"mcs/pkg/mcs"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/pkg/mcs"
 )
 
 // A Problem is a game to solve.

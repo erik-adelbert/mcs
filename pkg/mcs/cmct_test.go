@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"mcs/games/clickomania"
-	"mcs/games/samegame"
-	"mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/games/clickomania"
+	"github.com/erik-adelbert/mcs/games/samegame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
 )
 
 func timeout(t *testing.T, duration time.Duration) context.Context {

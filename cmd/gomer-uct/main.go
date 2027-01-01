@@ -8,8 +8,8 @@ package main
 import (
 	"time"
 
-	"mcs/internal/command"
-	"mcs/pkg/mcs"
+	"github.com/erik-adelbert/mcs/internal/command"
+	"github.com/erik-adelbert/mcs/pkg/mcs"
 )
 
 func main() {

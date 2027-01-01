@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"mcs/games/samegame"
-	"mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/games/samegame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
 )
 
 func TestMetaCycle(t *testing.T) {

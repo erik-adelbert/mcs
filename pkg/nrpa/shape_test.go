@@ -4,8 +4,8 @@ import (
 	"math/rand"
 	"testing"
 
-	"mcs/games/samegame"
-	"mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/games/samegame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
 )
 
 // Shapes are checked against blocks which fall one by one.

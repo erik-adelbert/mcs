@@ -4,9 +4,9 @@ import (
 	"math/rand"
 	"testing"
 
-	"mcs/games/clickomania"
-	"mcs/games/samegame"
-	"mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/games/clickomania"
+	"github.com/erik-adelbert/mcs/games/samegame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
 )
 
 func TestGame_Remove(t *testing.T) {

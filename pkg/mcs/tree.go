@@ -17,7 +17,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
 )
 
 // VisitThreshold is the minimal number of simulations a position has to go through

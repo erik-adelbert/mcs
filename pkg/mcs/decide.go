@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
 )
 
 // Decision is made of a sequence of moves from the starting position that yields

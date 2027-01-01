@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"mcs/games/samegame"
-	"mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/games/samegame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
 )
 
 // A stored solution is only replaced by a better one.

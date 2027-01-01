@@ -4,8 +4,8 @@ import (
 	"math"
 	"testing"
 
-	"mcs/games/samegame"
-	"mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/games/samegame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
 )
 
 // newTestTree returns the tree of a game which has at least a move.

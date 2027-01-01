@@ -14,11 +14,11 @@ import (
 	"runtime"
 	"time"
 
-	"mcs/games/samegame"
-	"mcs/internal/command"
-	"mcs/pkg/chaingame"
-	"mcs/pkg/mcs"
-	"mcs/pkg/nrpa"
+	"github.com/erik-adelbert/mcs/games/samegame"
+	"github.com/erik-adelbert/mcs/internal/command"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/pkg/mcs"
+	"github.com/erik-adelbert/mcs/pkg/nrpa"
 )
 
 var (

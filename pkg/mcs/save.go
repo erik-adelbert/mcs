@@ -11,7 +11,7 @@ import (
 	"regexp"
 	"strconv"
 
-	"mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
 )
 
 // SaveBest writes a solution of a problem in dir, under the name of the problem

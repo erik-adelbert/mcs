@@ -9,8 +9,8 @@ import (
 	"math/rand"
 	"sync"
 
-	"mcs/pkg/chaingame"
-	"mcs/pkg/mcs"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/pkg/mcs"
 )
 
 // Polish improves a game played from the initial state: it keeps the first

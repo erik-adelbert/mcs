@@ -18,11 +18,11 @@ import (
 	"testing"
 	"time"
 
-	"mcs/bencher"
-	"mcs/games/samegame"
-	"mcs/internal/command"
-	"mcs/pkg/chaingame"
-	"mcs/pkg/mcs"
+	"github.com/erik-adelbert/mcs/bencher"
+	"github.com/erik-adelbert/mcs/games/samegame"
+	"github.com/erik-adelbert/mcs/internal/command"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/pkg/mcs"
 )
 
 const standardSet = "../../assets/www.js-games.de/"

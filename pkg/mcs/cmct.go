@@ -11,7 +11,7 @@ import (
 	"runtime"
 	"sync"
 
-	"mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
 )
 
 // The minimum number of walkers is 2 while there are always as many updaters.
