@@ -7,9 +7,9 @@
 package mcs
 
 import (
+	"context"
 	"runtime"
 	"sync"
-	"time"
 
 	"mcs/pkg/chaingame"
 )
@@ -45,79 +45,34 @@ type job struct {
 // see:
 // high scores are on http://www.js-games.de/eng/highscores/samegame/lx (results registered as cmct)
 // http://citeseerx.ist.psu.edu/viewdoc/download?doi=10.1.1.159.4373&rep=rep1&type=pdf
-func ConcurrentSearch(root *Node, policies []chaingame.Policy, duration time.Duration) Decision {
-	if root == nil {
-		// TODO: error handling
-		panic("no root")
-	}
+func ConcurrentSearch(ctx context.Context, tree *Tree) (Decision, error) {
+	tree.expandRoot()
 
-	// All possible first moves are expanded.
-	tree := GrowTree(root)
-
-	done := make(chan struct{})
-
-	// Start the countdown asap: the search must return a decision
-	// in the given time frame. A late decision is as bad as an
-	// illegal move, it's disqualifying.
-	timeout := time.After(duration)
-
-	// Prepare pipelines (channels and goroutines launchers).
+	done := ctx.Done()
 	positions := make(chan job, samplers)
-	walk := func(count int) {
-		var wg sync.WaitGroup
-
-		wg.Add(count)
-		for range count {
-			go func() {
-				walker(done, tree, positions)
-				wg.Done()
-			}()
-		}
-
-		go func() {
-			wg.Wait()
-			close(positions)
-		}()
-	}
-
 	outcomes := make(chan job, samplers)
-	sample := func(count int) {
-		var wg sync.WaitGroup
 
-		wg.Add(count)
-		for range count {
-			go func() {
-				sampler(done, policies, positions, outcomes)
-				wg.Done()
-			}()
-		}
-
-		go func() {
-			wg.Wait()
-			close(outcomes)
-		}()
+	var walking, sampling, updating sync.WaitGroup
+	for range walkers {
+		walking.Go(func() { walker(done, tree.root, positions) })
+	}
+	for range samplers {
+		sampling.Go(func() { sampler(done, tree.Policy, positions, outcomes) })
+	}
+	for range updaters {
+		updating.Go(func() { updater(done, outcomes) })
 	}
 
-	update := func(count int) {
-		for range count {
-			go func() {
-				updater(done, outcomes)
-			}()
-		}
-	}
+	// Walkers go on until the context is done: there's no way yet to tell that a
+	// tree is solved. The others stop with them, and the random games being
+	// played are cut short: the decision isn't late.
+	walking.Wait()
+	close(positions)
+	sampling.Wait()
+	close(outcomes)
+	updating.Wait()
 
-	// Launch!
-	go update(updaters)
-	go sample(samplers)
-	go walk(walkers)
-
-	// Sleep until the timeout: there's no way yet to tell that a tree is solved.
-	<-timeout
-
-	// Broadcast termination message (done) to all goroutines
-	// and return the best sequence found so far.
-	close(done)
-	return tree.Best()
+	return tree.root.Best(), nil
 }
 
 // sample plays a game to its end. It modifies the game.
@@ -129,7 +84,7 @@ func sample(game chaingame.Game, tiler *chaingame.Tiler, done <-chan struct{}, p
 // A sampler is the slowest performer of the asynchronous pipeline. This is why there are many
 // more samplers than other kinds of goroutine: the assumption is that loading up the pipeline
 // with simulation will eventually reduce dead time in walkers and updaters.
-func sampler(done <-chan struct{}, policies []chaingame.Policy, position <-chan job, outcome chan<- job) {
+func sampler(done <-chan struct{}, policy chaingame.Policy, position <-chan job, outcome chan<- job) {
 
 	var tiler chaingame.Tiler // scratch buffers reused by every playout
 
@@ -151,7 +106,7 @@ func sampler(done <-chan struct{}, policies []chaingame.Policy, position <-chan 
 			continue
 		}
 
-		sampled := decision.Join(sample(state, &tiler, done, policies[0]))
+		sampled := decision.Join(sample(state, &tiler, done, policy))
 
 		// Set the status before handing over the node: once sent, it belongs
 		// to an updater which sets it back to idle.

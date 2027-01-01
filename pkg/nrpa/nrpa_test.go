@@ -1,6 +1,7 @@
 package nrpa
 
 import (
+	"context"
 	"math"
 	"math/rand"
 	"slices"
@@ -167,10 +168,16 @@ func TestParams_Search(t *testing.T) {
 	}
 }
 
+func timeout(t *testing.T, duration time.Duration) context.Context {
+	ctx, cancel := context.WithTimeout(t.Context(), duration)
+	t.Cleanup(cancel)
+	return ctx
+}
+
 func testSearch(t *testing.T, search Params, board chaingame.Game) {
 	for _, duration := range []time.Duration{0, 50 * time.Millisecond} {
 		initial := board.Clone()
-		game, playouts := search.Search(initial, duration)
+		game, playouts := search.Search(timeout(t, duration), initial)
 
 		if playouts < int64(search.Workers) {
 			t.Errorf("%v shared %v: every worker should play, got %d games", duration, search.Shared, playouts)
@@ -204,10 +211,10 @@ func TestParams_Polish(t *testing.T) {
 	initial := chaingame.Game{Board: board, Histogram: board.Histogram(), Rules: samegame.Rules{}}
 
 	search := Params{Level: 1, Iterations: 20, Alpha: 1, PairsAfter: 10, Penalty: 4, Workers: 3}
-	game, _ := search.Search(initial, 0)
+	game, _ := search.Search(timeout(t, 0), initial)
 	before := game.String()
 
-	better, playouts := search.Polish(initial, game, 200*time.Millisecond)
+	better, playouts := search.Polish(timeout(t, 200*time.Millisecond), initial, game)
 	checkGame(t, initial, better)
 
 	if better.Score <= game.Score || playouts == 0 {

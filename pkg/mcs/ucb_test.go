@@ -9,7 +9,7 @@ func TestUCBTunedSinglePlayer(t *testing.T) {
 	up := &Node{visits: 100}
 	n := &Node{
 		up:     up,
-		visits: 4, mean: 10, variance: 1000, c: 40, w: 0.5,
+		visits: 4, mean: 10, variance: 1000, tree: &Tree{Params: Params{C: 40, W: 0.5}},
 		best: Decision{Score: 30},
 	}
 

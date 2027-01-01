@@ -6,6 +6,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"flag"
 	"fmt"
 	"log"
@@ -36,7 +37,7 @@ var (
 	input       = flag.String("f", "", "problem file")
 	solutions   = flag.String("save", "solutions", "directory of the best solutions, empty to disable")
 	duration    = flag.String("t", "", "timeout")
-	nodes       = flag.Int("nodes", mcs.MaxNodes, "maximum size of the search tree")
+	nodes       = flag.Int("nodes", mcs.DefaultMaxNodes, "maximum size of the search tree")
 	interactive = flag.Bool("i", false, "launch an inspection console at the end of the search")
 	profiling   = flag.Bool("pprof", false, "launch a live profiling web service on port 6060")
 )
@@ -75,24 +76,30 @@ func main() {
 	flush(writer)
 
 	{ // Everything has been taken care of, this is the core code:
-		policies := []chaingame.Policy{chaingame.TabooColor}
+		tree, err := mcs.NewTree(b, mcs.Params{Epsilon: ε, C: C, W: W, Policy: chaingame.TabooColor, MaxNodes: *nodes})
+		if err != nil {
+			log.Fatal(err)
+		}
 
-		mcs.MaxNodes = *nodes
-		root := mcs.NewRoot(b, ε, C, W)
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
 
 		start := time.Now()
-		result := mcs.ConfidentSearch(root, policies, timeout)
+		result, err := mcs.ConfidentSearch(ctx, tree)
 		elapsed := time.Since(start)
+		if err != nil {
+			log.Fatal(err)
+		}
 
 		save(result)
 
 		replay(writer, b.Clone(), result)
 
-		writeln(writer, fmt.Sprintf("UCT took %v value: %v (%d nodes)", elapsed, result.Score, mcs.NodeCount()))
+		writeln(writer, fmt.Sprintf("UCT took %v value: %v (%d nodes)", elapsed, result.Score, tree.Nodes()))
 		flush(writer)
 
 		if *interactive {
-			mcs.Cli(root)
+			mcs.Cli(tree.Root())
 		}
 	}
 

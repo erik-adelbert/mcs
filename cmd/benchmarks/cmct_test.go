@@ -59,11 +59,6 @@ func TestSameGameStandardSet(t *testing.T) {
 	//searchers[2].SetFun(mcs.ConfidentSearch)
 
 	// 1...
-	policies := []chaingame.Policy{
-		chaingame.TabooColor,
-		chaingame.TabooColor,
-	}
-
 	constants := []struct{ ε, C, W float64 }{
 		//{0.03, 1000, 0},
 		{0.03, 40, 0},
@@ -78,11 +73,8 @@ func TestSameGameStandardSet(t *testing.T) {
 	}
 
 	for _, searcher := range searchers {
-		searcher.SetPolicies(policies)
 		for _, set := range constants {
-			searcher.SetΕ(set.ε)
-			searcher.SetC(set.C)
-			searcher.SetW(set.W)
+			searcher.SetParams(mcs.Params{Epsilon: set.ε, C: set.C, W: set.W, Policy: chaingame.TabooColor})
 			for _, duration := range durations {
 				logname := "StandardSet" + searcher.Name() + duration.String() + "C" + fmt.Sprint(set.C)
 				logfile, err := os.Create(logname + ".log")

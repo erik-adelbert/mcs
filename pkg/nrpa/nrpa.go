@@ -10,12 +10,12 @@
 package nrpa
 
 import (
+	"context"
 	"math"
 	"math/rand"
 	"slices"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"mcs/pkg/chaingame"
 	"mcs/pkg/mcs"
@@ -115,21 +115,18 @@ type sharedSearch struct {
 	deltas     []float64
 }
 
-// Search plays games from the initial state until the duration has elapsed and
+// Search plays games from the initial state until the context is done and
 // returns the best one with the number of games played. Searches are run one
 // after the other, each starting from a blank policy.
-func (p Params) Search(initial chaingame.Game, duration time.Duration) (mcs.Decision, int64) {
-	done := make(chan struct{})
-	time.AfterFunc(duration, func() { close(done) })
-
-	s := newSearcher(p, initial.Board, initial.Rules, done)
+func (p Params) Search(ctx context.Context, initial chaingame.Game) (mcs.Decision, int64) {
+	s := newSearcher(p, initial.Board, initial.Rules, ctx.Done())
 
 	var wg sync.WaitGroup
 	for range p.Workers {
 		wg.Go(func() {
 			w := newWorker(s, s.start, s.Level)
 
-			// At least one game, however short the duration.
+			// At least one game, however short the time.
 			var blank policy
 			for first := true; first || !s.over(); first = false {
 				if s.Shared && s.Level > 0 {

@@ -7,6 +7,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"flag"
 	"fmt"
 	"log"
@@ -75,8 +76,11 @@ func main() {
 
 // run searches from scratch, or from the best solution with -polish.
 func run(params nrpa.Params, initial chaingame.Game) (mcs.Decision, int64) {
+	ctx, cancel := context.WithTimeout(context.Background(), *duration)
+	defer cancel()
+
 	if !*polish {
-		return params.Search(initial, *duration)
+		return params.Search(ctx, initial)
 	}
 
 	best, err := mcs.LoadBest(*solutions, *input, initial)
@@ -84,7 +88,7 @@ func run(params nrpa.Params, initial chaingame.Game) (mcs.Decision, int64) {
 		fmt.Fprintf(os.Stderr, "nothing to polish: %v\n", err)
 		os.Exit(1)
 	}
-	return params.Polish(initial, best, *duration)
+	return params.Polish(ctx, initial, best)
 }
 
 // tabooColor reads the -taboo flag.

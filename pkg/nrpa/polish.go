@@ -5,9 +5,9 @@
 package nrpa
 
 import (
+	"context"
 	"math/rand"
 	"sync"
-	"time"
 
 	"mcs/pkg/chaingame"
 	"mcs/pkg/mcs"
@@ -15,7 +15,7 @@ import (
 
 // Polish improves a game played from the initial state: it keeps the first
 // moves, up to a random one, searches how to play the rest and starts again from
-// the best game, until the duration has elapsed. It returns this game with the
+// the best game, until the context is done. It returns this game with the
 // number of games played.
 //
 // The taboo color is the one of the largest tile of the game, unless Taboo names
@@ -23,10 +23,8 @@ import (
 //
 // Each worker runs its own searches. A game as good as the best one replaces it,
 // to get away from it little by little.
-func (p Params) Polish(initial chaingame.Game, game mcs.Decision, duration time.Duration) (mcs.Decision, int64) {
-	done := make(chan struct{})
-	time.AfterFunc(duration, func() { close(done) })
-
+func (p Params) Polish(ctx context.Context, initial chaingame.Game, game mcs.Decision) (mcs.Decision, int64) {
+	done := ctx.Done()
 	board := initial.Board
 
 	var (

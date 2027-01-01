@@ -6,6 +6,7 @@ package bencher
 
 import (
 	"bufio"
+	"context"
 	"io"
 	"log"
 	"mcs/pkg/chaingame"
@@ -42,26 +43,24 @@ func (b *Benchmark) Detach() *Game {
 }
 
 func (b *Benchmark) Run() error {
-	mcs.NodeCountReset()
+	problem, searcher := b.game.p, b.game.s
 
-	game := b.game
-
-	initial := game.p.Initial()
-	ε, C, W := game.s.Ε(), game.s.C(), game.s.W()
-
-	policies := game.s.Policies()
-
-	fun, duration := game.s.fun, b.Duration
-
-	var result mcs.Decision
-	start := time.Now()
-	{
-		root := mcs.NewRoot(initial, ε, C, W)
-		result = fun(root, policies, duration)
+	tree, err := mcs.NewTree(problem.Initial(), searcher.Params())
+	if err != nil {
+		return err
 	}
-	elapsed := time.Since(start)
 
-	b.out.Println(" ", mcs.Search(fun).String(), game.p.Name(), elapsed, mcs.NodeCount(), result)
+	ctx, cancel := context.WithTimeout(context.Background(), b.Duration)
+	defer cancel()
+
+	start := time.Now()
+	result, err := searcher.fun(ctx, tree)
+	elapsed := time.Since(start)
+	if err != nil {
+		return err
+	}
+
+	b.out.Println(" ", searcher.fun, problem.Name(), elapsed, tree.Nodes(), result)
 
 	return nil
 }
@@ -109,53 +108,25 @@ type Searcher struct {
 
 	fun mcs.Search
 
-	policies []chaingame.Policy
-
-	ε float64
-	c float64
-	w float64
+	params mcs.Params
 }
 
 func NewSearcher(name string) *Searcher {
 	return &Searcher{name: name}
 }
 
-func (s *Searcher) C() float64 {
-	return s.c
-}
-
-func (s *Searcher) Ε() float64 {
-	return s.ε
-}
-
 func (s *Searcher) Name() string {
 	return s.name
 }
 
-func (s *Searcher) Policies() []chaingame.Policy {
-	return s.policies
-}
-
-func (s *Searcher) SetC(c float64) {
-	s.c = c
-}
-
-func (s *Searcher) SetΕ(ε float64) {
-	s.ε = ε
+func (s *Searcher) Params() mcs.Params {
+	return s.params
 }
 
 func (s *Searcher) SetFun(fun mcs.Search) {
 	s.fun = fun
 }
 
-func (s *Searcher) SetPolicies(policies []chaingame.Policy) {
-	s.policies = policies
-}
-
-func (s *Searcher) SetW(w float64) {
-	s.w = w
-}
-
-func (s *Searcher) W() float64 {
-	return s.w
+func (s *Searcher) SetParams(params mcs.Params) {
+	s.params = params
 }

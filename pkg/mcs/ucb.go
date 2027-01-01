@@ -10,17 +10,8 @@ import (
 	"math"
 )
 
-// SelectedUCB is the current in use formula. It isn't currently possible
-// to have more than one in use.
-var SelectedUCB = UCBTunedSinglePlayer
-
 // An UCB function is an effective implementation of a formula.
 type UCB func(*Node) float64
-
-// SelectUCB chooses the current active formula.
-func SelectUCB(fun UCB) {
-	SelectedUCB = fun
-}
 
 // UCB1 is from [2002 Auer et Al]
 // see https://homes.di.unimi.it/~cesabian/Pubblicazioni/ml-02.pdf
@@ -32,7 +23,7 @@ func UCB1(n *Node) float64 {
 	n.Lock()
 	{
 		μι = n.mean
-		C = n.c
+		C = n.tree.C
 	}
 	n.Unlock()
 
@@ -58,8 +49,8 @@ func UCBTunedSinglePlayer(n *Node) float64 {
 	{
 		βi = n.best.Score
 		μι = n.mean // running average value
-		C = n.c
-		W = n.w // weighted best value
+		C = n.tree.C
+		W = n.tree.W // weighted best value
 	}
 	n.Unlock()
 
@@ -80,8 +71,8 @@ func UCBV(n *Node) float64 {
 		βi = n.best.Score
 		μι = n.mean
 		σι = n.variance
-		C = n.c
-		W = n.w // weighted best value
+		C = n.tree.C
+		W = n.tree.W // weighted best value
 	}
 	n.Unlock()
 

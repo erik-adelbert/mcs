@@ -38,14 +38,10 @@ func (d Decision) Join(other Decision) Decision {
 func (d Decision) String() string {
 	var sb strings.Builder
 
-	if _, err := fmt.Fprintf(&sb, "score: %g\n", d.Score); err != nil {
-		panic(err)
-	}
+	fmt.Fprintf(&sb, "score: %g\n", d.Score)
 
 	for i := 0; i < len(d.Moves); i++ {
-		if _, err := fmt.Fprintf(&sb, "%2d: %s\t", i, d.Moves[i].String()); err != nil {
-			panic(err)
-		}
+		fmt.Fprintf(&sb, "%2d: %s\t", i, d.Moves[i].String())
 
 		if (i+1)%6 == 0 {
 			sb.WriteByte('\n')

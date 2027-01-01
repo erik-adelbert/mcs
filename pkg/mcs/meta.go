@@ -5,10 +5,10 @@
 package mcs
 
 import (
+	"context"
+	"errors"
 	"log"
 	"time"
-
-	"mcs/pkg/chaingame"
 )
 
 const slot = 10 * time.Minute
@@ -25,35 +25,67 @@ func metaCycle(duration time.Duration) time.Duration {
 	}
 }
 
-// Restarts is the number of searches MetaSearch splits the thinking time into.
-// When zero, the length of a search depends on the thinking time.
-var Restarts = 0
+// MetaSearch splits the time left by the context, which must have a deadline,
+// into time slots. A new search is launched for each of them and the best result
+// is returned. The tree is left as the last search made it.
+func MetaSearch(ctx context.Context, tree *Tree) (Decision, error) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return Decision{}, errors.New("mcs: MetaSearch needs a deadline")
+	}
 
-// MetaSearch splits allowed thinking time into time slots. A new search is launched
-// for each time slot (cycle) and the best result is returned.
-func MetaSearch(root *Node, policies []chaingame.Policy, duration time.Duration) Decision {
-	var best Decision
-
+	// Some of the time is already gone, which mustn't add a very short search.
+	duration := time.Until(deadline).Round(10 * time.Millisecond)
 	cycle := metaCycle(duration)
 
-	if Restarts > 0 {
-		cycle = duration / time.Duration(Restarts)
-		duration = cycle * time.Duration(Restarts) // no short extra run
+	if tree.Restarts > 0 {
+		cycle = duration / time.Duration(tree.Restarts)
+		duration = cycle * time.Duration(tree.Restarts) // no short extra run
+	}
+
+	if cycle <= 0 {
+		return tree.root.Best(), nil // no time at all
 	}
 
 	if first := duration % cycle; first != 0 {
-		best = ConcurrentSearch(root, policies, first)
+		best, err := tree.restart(ctx, first)
+		if err != nil {
+			return best, err
+		}
 		log.Printf("[meta] first (%v) : %g\n", first, best.Score)
 	}
 
-	clone := CloneRoot(root)
 	n := duration / cycle
-
 	for i := range n {
-		best = ConcurrentSearch(clone, policies, cycle)
-		clone = CloneRoot(clone)
+		if ctx.Err() != nil {
+			break
+		}
+
+		best, err := tree.restart(ctx, cycle)
+		if err != nil {
+			return best, err
+		}
 		log.Printf("[meta] cycle #%d (%v) : %g\n", n-i, cycle, best.Score)
 	}
 
-	return best
+	return tree.root.Best(), nil
+}
+
+// restart searches again from the initial position, in a new tree which only
+// remembers the best game.
+func (t *Tree) restart(ctx context.Context, duration time.Duration) (Decision, error) {
+	fresh, err := NewTree(t.root.State(), t.Params)
+	if err != nil {
+		return Decision{}, err
+	}
+	fresh.root.best = t.root.Best()
+	t.root = fresh.root // the previous nodes can be freed
+
+	ctx, cancel := context.WithTimeout(ctx, duration)
+	defer cancel()
+
+	best, err := ConcurrentSearch(ctx, fresh)
+	t.nodes.Add(fresh.nodes.Load())
+
+	return best, err
 }
