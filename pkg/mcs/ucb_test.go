@@ -10,7 +10,7 @@ func TestUCBTunedSinglePlayer(t *testing.T) {
 	n := &Node{
 		up:     up,
 		visits: 4, mean: 10, variance: 1000, c: 40, w: 0.5,
-		best: Decision{score: 30},
+		best: Decision{Score: 30},
 	}
 
 	χ := math.Sqrt(2 * math.Log(100) / 4)

@@ -123,7 +123,7 @@ func ConcurrentSearch(root *Node, policies []chaingame.Policy, duration time.Dur
 // sample plays a game to its end. It modifies the game.
 func sample(game chaingame.Game, tiler *chaingame.Tiler, done <-chan struct{}, policy chaingame.Policy) Decision {
 	score, moves := game.Sample(tiler, done, policy)
-	return Decision{moves: moves, score: score}
+	return Decision{Moves: moves, Score: score}
 }
 
 // A sampler is the slowest performer of the asynchronous pipeline. This is why there are many

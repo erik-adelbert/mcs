@@ -56,7 +56,7 @@ func UCBTunedSinglePlayer(n *Node) float64 {
 
 	n.Lock()
 	{
-		βi = n.best.Score()
+		βi = n.best.Score
 		μι = n.mean // running average value
 		C = n.c
 		W = n.w // weighted best value
@@ -77,7 +77,7 @@ func UCBV(n *Node) float64 {
 
 	n.Lock()
 	{
-		βi = n.best.Score()
+		βi = n.best.Score
 		μι = n.mean
 		σι = n.variance
 		C = n.c

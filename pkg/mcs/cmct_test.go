@@ -113,11 +113,11 @@ func TestSearch_Clickomania(t *testing.T) {
 		root := NewRoot(game.Clone(), 0.03, 1, 0)
 		best := search(root, []chaingame.Policy{chaingame.NoTaboo}, 100*time.Millisecond)
 
-		for _, move := range best.Moves() {
+		for _, move := range best.Moves {
 			game = game.Remove(move)
 		}
-		if best.Score() != 1 || game.Histogram != (chaingame.Histogram{}) {
-			t.Errorf("%s: wanted a cleared board worth 1, got %g with %v left", name, best.Score(), game.Histogram)
+		if best.Score != 1 || game.Histogram != (chaingame.Histogram{}) {
+			t.Errorf("%s: wanted a cleared board worth 1, got %g with %v left", name, best.Score, game.Histogram)
 		}
 	}
 }

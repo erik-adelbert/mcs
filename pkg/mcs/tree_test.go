@@ -97,11 +97,11 @@ func TestMCNode_UpdateTree(t *testing.T) {
 		{-25, -16}, // worse
 		{-4, -4},   // better
 	} {
-		root.UpdateTree(Decision{moves: moves, score: step.score})
+		root.UpdateTree(Decision{Moves: moves, Score: step.score})
 
-		if best := root.Best(); best.Score() != step.best || len(best.Moves()) != 1 {
+		if best := root.Best(); best.Score != step.best || len(best.Moves) != 1 {
 			t.Fatalf("after %g: wanted 1 move scoring %g, got %d scoring %g",
-				step.score, step.best, len(best.Moves()), best.Score())
+				step.score, step.best, len(best.Moves), best.Score)
 		}
 	}
 }

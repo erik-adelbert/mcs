@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package mcs
+package nrpa
 
 import (
 	"math/rand"
@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"mcs/pkg/chaingame"
+	"mcs/pkg/mcs"
 )
 
 // Polish improves a game played from the initial state: it keeps the first
@@ -22,7 +23,7 @@ import (
 //
 // Each worker runs its own searches. A game as good as the best one replaces it,
 // to get away from it little by little.
-func (n NRPA) Polish(initial chaingame.Game, game Decision, duration time.Duration) (Decision, int64) {
+func (p Params) Polish(initial chaingame.Game, game mcs.Decision, duration time.Duration) (mcs.Decision, int64) {
 	done := make(chan struct{})
 	time.AfterFunc(duration, func() { close(done) })
 
@@ -35,26 +36,26 @@ func (n NRPA) Polish(initial chaingame.Game, game Decision, duration time.Durati
 		playouts int64
 	)
 
-	if len(best.moves) == 0 {
+	if len(best.Moves) == 0 {
 		return best, 0
 	}
 
-	for range n.Workers {
+	for range p.Workers {
 		wg.Go(func() {
-			w := newWorker(nil, board, n.Level)
+			w := newWorker(nil, board, p.Level)
 			storage := board.Clone()
 
 			var blank policy
 			for first := true; first || !over(done); first = false {
 				mutex.Lock()
-				moves := best.moves
+				moves := best.Moves
 				mutex.Unlock()
 
 				cut := rand.Intn(len(moves))
 
-				rest := n
+				rest := p
 				rest.PairsAfter -= cut // counts from the start of the game
-				if n.Taboo == chaingame.NoColor {
+				if p.Taboo == chaingame.NoColor {
 					rest.Taboo = largestColor(board.CopyTo(storage), moves)
 				}
 
@@ -66,12 +67,12 @@ func (n NRPA) Polish(initial chaingame.Game, game Decision, duration time.Durati
 
 				w.searcher = newSearcher(rest, start, initial.Rules, done)
 
-				r := w.search(n.Level, &blank)
+				r := w.search(p.Level, &blank)
 				score += r.score
 
 				mutex.Lock()
-				if score >= best.score {
-					best = Decision{moves: append(moves[:cut:cut], r.moves()...), score: score}
+				if score >= best.Score {
+					best = mcs.Decision{Moves: append(moves[:cut:cut], r.moves()...), Score: score}
 				}
 				mutex.Unlock()
 			}

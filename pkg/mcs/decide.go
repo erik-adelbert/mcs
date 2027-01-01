@@ -18,42 +18,32 @@ import (
 // the recorded score. Decisions are formed during selection/expansion and finalized
 // during games simulations.
 type Decision struct {
-	moves []chaingame.Tile
-	score float64
+	Moves []chaingame.Tile
+	Score float64
 }
 
 // Clone returns an independent copy of a decision.
 func (d Decision) Clone() Decision {
-	d.moves = slices.Clone(d.moves)
+	d.Moves = slices.Clone(d.Moves)
 	return d
 }
 
 // Join merges two decisions.
 func (d Decision) Join(other Decision) Decision {
-	d.moves = append(d.moves, other.moves...)
-	d.score += other.score
+	d.Moves = append(d.Moves, other.Moves...)
+	d.Score += other.Score
 	return d
-}
-
-// Moves is a getter.
-func (d Decision) Moves() []chaingame.Tile {
-	return d.moves
-}
-
-// Score is a getter.
-func (d Decision) Score() float64 {
-	return d.score
 }
 
 func (d Decision) String() string {
 	var sb strings.Builder
 
-	if _, err := fmt.Fprintf(&sb, "score: %g\n", d.score); err != nil {
+	if _, err := fmt.Fprintf(&sb, "score: %g\n", d.Score); err != nil {
 		panic(err)
 	}
 
-	for i := 0; i < len(d.moves); i++ {
-		if _, err := fmt.Fprintf(&sb, "%2d: %s\t", i, d.moves[i].String()); err != nil {
+	for i := 0; i < len(d.Moves); i++ {
+		if _, err := fmt.Fprintf(&sb, "%2d: %s\t", i, d.Moves[i].String()); err != nil {
 			panic(err)
 		}
 

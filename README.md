@@ -136,6 +136,7 @@ replace it when they find a better one. Use `-save` to choose another directory,
 or `-save ""` to disable this.
 
 See the [up to date documentation.](https://godoc.org/github.com/erik-adelbert/mcs/pkg/mcs)\
-See also the [Clickomania/Samegame boardgame engine documentation.](https://godoc.org/github.com/erik-adelbert/mcs/pkg/chaingame)
+See also the [NRPA documentation](https://godoc.org/github.com/erik-adelbert/mcs/pkg/nrpa)\
+and the [Clickomania/Samegame boardgame engine documentation.](https://godoc.org/github.com/erik-adelbert/mcs/pkg/chaingame)
 
 **_This is an experimental setup which is currently being studied. Do not use for production purposes._**

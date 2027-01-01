@@ -1,4 +1,4 @@
-package mcs
+package nrpa
 
 import (
 	"math/rand"
@@ -124,7 +124,7 @@ func TestWorker_shapeHint(t *testing.T) {
 	board := chaingame.NewGame(9, 11, samegame.Rules{})
 	board.Randomize(chaingame.Red, chaingame.Green, chaingame.Blue, chaingame.Yellow)
 
-	search := newSearcher(NRPA{Taboo: chaingame.Red}, board.Board, samegame.Rules{}, make(chan struct{}))
+	search := newSearcher(Params{Taboo: chaingame.Red}, board.Board, samegame.Rules{}, make(chan struct{}))
 	w := newWorker(search, board.Board, 1)
 
 	known := 0

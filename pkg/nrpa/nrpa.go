@@ -2,11 +2,12 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// This file implements Nested Rollout Policy Adaptation (NRPA) for samegame.
+// Package nrpa implements Nested Rollout Policy Adaptation, a search which learns
+// how to play while it plays. It follows the rules of the game it's given, but
+// its hints and its way to keep a color for the end were tuned for samegame.
 // see [2011 Rosin], Nested Rollout Policy Adaptation for Monte Carlo Tree Search
 // and [2016 Cazenave], Nested Rollout Policy Adaptation with Selective Policies.
-
-package mcs
+package nrpa
 
 import (
 	"math"
@@ -17,10 +18,11 @@ import (
 	"time"
 
 	"mcs/pkg/chaingame"
+	"mcs/pkg/mcs"
 )
 
-// NRPA holds the parameters of a search.
-type NRPA struct {
+// Params holds the parameters of a search.
+type Params struct {
 	Level      int     // nesting level, a search plays Playouts * Iterations^Level games
 	Iterations int     // iterations per level
 	Playouts   int     // games played at level 1 before learning from the best, at least 1
@@ -89,7 +91,7 @@ func (r *rollout) moves() []chaingame.Tile {
 }
 
 type searcher struct {
-	NRPA
+	Params
 
 	start chaingame.Board
 	rules chaingame.Rules
@@ -98,7 +100,7 @@ type searcher struct {
 
 	bound    atomic.Uint64 // score of the best game, as float64 bits
 	mutex    sync.Mutex
-	best     Decision
+	best     mcs.Decision
 	playouts int64
 
 	shared sharedSearch // protected by mutex
@@ -116,14 +118,14 @@ type sharedSearch struct {
 // Search plays games from the initial state until the duration has elapsed and
 // returns the best one with the number of games played. Searches are run one
 // after the other, each starting from a blank policy.
-func (n NRPA) Search(initial chaingame.Game, duration time.Duration) (Decision, int64) {
+func (p Params) Search(initial chaingame.Game, duration time.Duration) (mcs.Decision, int64) {
 	done := make(chan struct{})
 	time.AfterFunc(duration, func() { close(done) })
 
-	s := newSearcher(n, initial.Board, initial.Rules, done)
+	s := newSearcher(p, initial.Board, initial.Rules, done)
 
 	var wg sync.WaitGroup
-	for range n.Workers {
+	for range p.Workers {
 		wg.Go(func() {
 			w := newWorker(s, s.start, s.Level)
 
@@ -148,8 +150,8 @@ func (n NRPA) Search(initial chaingame.Game, duration time.Duration) (Decision, 
 }
 
 // newSearcher prepares the search of a board.
-func newSearcher(n NRPA, board chaingame.Board, rules chaingame.Rules, done <-chan struct{}) *searcher {
-	s := &searcher{NRPA: n, start: board, rules: rules, taboo: n.Taboo, done: done}
+func newSearcher(p Params, board chaingame.Board, rules chaingame.Rules, done <-chan struct{}) *searcher {
+	s := &searcher{Params: p, start: board, rules: rules, taboo: p.Taboo, done: done}
 	s.bound.Store(math.Float64bits(math.Inf(-1)))
 
 	if h, w := board.Dims(); h > maxRows || w > maxColumns {
@@ -191,7 +193,7 @@ func (s *searcher) record(r *rollout) {
 	defer s.mutex.Unlock()
 
 	if r.score > math.Float64frombits(s.bound.Load()) {
-		s.best = Decision{score: r.score, moves: r.moves()}
+		s.best = mcs.Decision{Score: r.score, Moves: r.moves()}
 		s.bound.Store(math.Float64bits(r.score))
 	}
 }

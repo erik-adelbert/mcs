@@ -90,7 +90,7 @@ func main() {
 
 		replay(writer, b.Clone(), result)
 
-		writeln(writer, fmt.Sprintf("Meta took %v value: %v (%d nodes)", elapsed, result.Score(), mcs.NodeCount()))
+		writeln(writer, fmt.Sprintf("Meta took %v value: %v (%d nodes)", elapsed, result.Score, mcs.NodeCount()))
 		flush(writer)
 
 		if *interactive {
@@ -111,7 +111,7 @@ func save(solution mcs.Decision) {
 	case err != nil:
 		log.Printf("save: %v", err)
 	case written:
-		log.Printf("save: new best solution of %s: %g", *input, solution.Score())
+		log.Printf("save: new best solution of %s: %g", *input, solution.Score)
 	}
 }
 
@@ -139,7 +139,7 @@ func load(fname *string) (h, w int, board []string) {
 }
 
 func replay(writer *bufio.Writer, b chaingame.Game, solution mcs.Decision) {
-	moves := solution.Moves()
+	moves := solution.Moves
 	for i, tile := range moves {
 		color := b.TileColor(tile)
 		b = b.Remove(tile)

@@ -43,7 +43,7 @@ func MetaSearch(root *Node, policies []chaingame.Policy, duration time.Duration)
 
 	if first := duration % cycle; first != 0 {
 		best = ConcurrentSearch(root, policies, first)
-		log.Printf("[meta] first (%v) : %g\n", first, best.Score())
+		log.Printf("[meta] first (%v) : %g\n", first, best.Score)
 	}
 
 	clone := CloneRoot(root)
@@ -52,7 +52,7 @@ func MetaSearch(root *Node, policies []chaingame.Policy, duration time.Duration)
 	for i := range n {
 		best = ConcurrentSearch(clone, policies, cycle)
 		clone = CloneRoot(clone)
-		log.Printf("[meta] cycle #%d (%v) : %g\n", n-i, cycle, best.Score())
+		log.Printf("[meta] cycle #%d (%v) : %g\n", n-i, cycle, best.Score)
 	}
 
 	return best

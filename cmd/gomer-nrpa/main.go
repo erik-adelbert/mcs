@@ -19,6 +19,7 @@ import (
 	"mcs/games/samegame"
 	"mcs/pkg/chaingame"
 	"mcs/pkg/mcs"
+	"mcs/pkg/nrpa"
 )
 
 const KB = 1024
@@ -58,24 +59,24 @@ func main() {
 	writeln(writer, b.String())
 	flush(writer)
 
-	search := mcs.NRPA{Level: *level, Iterations: *iters, Playouts: *playouts, Alpha: *alpha, PairsAfter: *pairs, Taboo: tabooColor(), Penalty: *penalty, Hints: *hints, Shape: *shape, Workers: *workers, Shared: *share}
+	params := nrpa.Params{Level: *level, Iterations: *iters, Playouts: *playouts, Alpha: *alpha, PairsAfter: *pairs, Taboo: tabooColor(), Penalty: *penalty, Hints: *hints, Shape: *shape, Workers: *workers, Shared: *share}
 
 	start := time.Now()
-	result, played := run(search, b)
+	result, played := run(params, b)
 	elapsed := time.Since(start)
 
 	save(result)
 
 	replay(writer, b.Clone(), result)
 
-	writeln(writer, fmt.Sprintf("NRPA took %v value: %v (%d playouts)", elapsed, result.Score(), played))
+	writeln(writer, fmt.Sprintf("NRPA took %v value: %v (%d playouts)", elapsed, result.Score, played))
 	flush(writer)
 }
 
 // run searches from scratch, or from the best solution with -polish.
-func run(search mcs.NRPA, initial chaingame.Game) (mcs.Decision, int64) {
+func run(params nrpa.Params, initial chaingame.Game) (mcs.Decision, int64) {
 	if !*polish {
-		return search.Search(initial, *duration)
+		return params.Search(initial, *duration)
 	}
 
 	best, err := mcs.LoadBest(*solutions, *input, initial)
@@ -83,7 +84,7 @@ func run(search mcs.NRPA, initial chaingame.Game) (mcs.Decision, int64) {
 		fmt.Fprintf(os.Stderr, "nothing to polish: %v\n", err)
 		os.Exit(1)
 	}
-	return search.Polish(initial, best, *duration)
+	return params.Polish(initial, best, *duration)
 }
 
 // tabooColor reads the -taboo flag.
@@ -113,7 +114,7 @@ func save(solution mcs.Decision) {
 	case err != nil:
 		log.Printf("save: %v", err)
 	case written:
-		log.Printf("save: new best solution of %s: %g", *input, solution.Score())
+		log.Printf("save: new best solution of %s: %g", *input, solution.Score)
 	}
 }
 
@@ -141,7 +142,7 @@ func load(fname *string) (h, w int, board []string) {
 }
 
 func replay(writer *bufio.Writer, b chaingame.Game, solution mcs.Decision) {
-	moves := solution.Moves()
+	moves := solution.Moves
 	for i, tile := range moves {
 		color := b.TileColor(tile)
 		b = b.Remove(tile)

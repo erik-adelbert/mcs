@@ -1,4 +1,4 @@
-package mcs
+package nrpa
 
 import (
 	"math"
@@ -9,6 +9,7 @@ import (
 
 	"mcs/games/samegame"
 	"mcs/pkg/chaingame"
+	"mcs/pkg/mcs"
 )
 
 func TestPolicy(t *testing.T) {
@@ -96,7 +97,7 @@ func TestWorker_selectLegal(t *testing.T) {
 		{2, 11, []int{0, 1, 2, 3}, []float64{0, 0, -2, 0}},
 		{0, 0, []int{0, 1, 2, 3}, []float64{0, 0, 0, 0}},
 	} {
-		w := worker{searcher: &searcher{NRPA: NRPA{PairsAfter: 10, Penalty: c.penalty}, taboo: chaingame.Red}}
+		w := worker{searcher: &searcher{Params: Params{PairsAfter: 10, Penalty: c.penalty}, taboo: chaingame.Red}}
 		w.selectLegal(tiles, tiler.Colors(), c.ply)
 
 		if !slices.Equal(w.legal, c.legal) || !slices.Equal(w.biases, c.biases) {
@@ -125,7 +126,7 @@ func TestWorker_hint(t *testing.T) {
 		{1, 50, -0.4, -0.4, 1.05},
 		{2, 50, -0.8, -0.8, 2.1},
 	} {
-		w := worker{searcher: &searcher{NRPA: NRPA{PairsAfter: 10, Penalty: 4, Hints: c.hints}, taboo: chaingame.Red}, position: board.Board}
+		w := worker{searcher: &searcher{Params: Params{PairsAfter: 10, Penalty: 4, Hints: c.hints}, taboo: chaingame.Red}, position: board.Board}
 		w.count(board.Board)
 		w.left[chaingame.AllColors] = c.blocks
 		w.selectLegal(tiles, tiler.Colors(), 11)
@@ -151,22 +152,22 @@ func TestWorker_hint(t *testing.T) {
 
 // The returned game must be playable to its end and worth the announced score,
 // even when there's no time to search.
-func TestNRPA_Search(t *testing.T) {
+func TestParams_Search(t *testing.T) {
 	board := chaingame.NewGame(4, 4, samegame.Rules{})
 	board.Load([]string{"RRGB", "BGBG", "GGRR", "BRBB"})
 
 	for _, shared := range []bool{false, true} {
 		for _, penalty := range []float64{math.Inf(1), 2} {
-			search := NRPA{Level: 2, Iterations: 10, Alpha: 1, PairsAfter: 10, Penalty: penalty, Hints: 3, Workers: 3, Shared: shared}
-			testNRPA(t, search, board)
+			search := Params{Level: 2, Iterations: 10, Alpha: 1, PairsAfter: 10, Penalty: penalty, Hints: 3, Workers: 3, Shared: shared}
+			testSearch(t, search, board)
 
 			search.Shape = true
-			testNRPA(t, search, board)
+			testSearch(t, search, board)
 		}
 	}
 }
 
-func testNRPA(t *testing.T, search NRPA, board chaingame.Game) {
+func testSearch(t *testing.T, search Params, board chaingame.Game) {
 	for _, duration := range []time.Duration{0, 50 * time.Millisecond} {
 		initial := board.Clone()
 		game, playouts := search.Search(initial, duration)
@@ -180,11 +181,11 @@ func testNRPA(t *testing.T, search NRPA, board chaingame.Game) {
 }
 
 // checkGame plays a game from the initial state.
-func checkGame(t *testing.T, initial chaingame.Game, game Decision) {
+func checkGame(t *testing.T, initial chaingame.Game, game mcs.Decision) {
 	t.Helper()
 
 	state, score := initial.Clone(), 0.0
-	for _, move := range game.Moves() {
+	for _, move := range game.Moves {
 		score += state.Rules.Move(len(move))
 		state = state.Remove(move)
 	}
@@ -192,25 +193,25 @@ func checkGame(t *testing.T, initial chaingame.Game, game Decision) {
 	if left := len(state.Tiles()); left != 0 {
 		t.Errorf("the game isn't over, %d moves left", left)
 	}
-	if score += state.Score(); score != game.Score() {
-		t.Errorf("announced %g, replayed %g", game.Score(), score)
+	if score += state.Score(); score != game.Score {
+		t.Errorf("announced %g, replayed %g", game.Score, score)
 	}
 }
 
 // A polished game is still a game, at least as good as before.
-func TestNRPA_Polish(t *testing.T) {
+func TestParams_Polish(t *testing.T) {
 	board := newTestWorker().start
 	initial := chaingame.Game{Board: board, Histogram: board.Histogram(), Rules: samegame.Rules{}}
 
-	search := NRPA{Level: 1, Iterations: 20, Alpha: 1, PairsAfter: 10, Penalty: 4, Workers: 3}
+	search := Params{Level: 1, Iterations: 20, Alpha: 1, PairsAfter: 10, Penalty: 4, Workers: 3}
 	game, _ := search.Search(initial, 0)
 	before := game.String()
 
 	better, playouts := search.Polish(initial, game, 200*time.Millisecond)
 	checkGame(t, initial, better)
 
-	if better.Score() <= game.Score() || playouts == 0 {
-		t.Errorf("%d games didn't improve %g", playouts, game.Score())
+	if better.Score <= game.Score || playouts == 0 {
+		t.Errorf("%d games didn't improve %g", playouts, game.Score)
 	}
 	if game.String() != before {
 		t.Error("the initial game has been modified")
@@ -247,7 +248,7 @@ func newTestWorker() *worker {
 		}
 	}
 
-	s := &searcher{NRPA: NRPA{Level: 1, Iterations: 100, Alpha: 1, PairsAfter: 10, Penalty: math.Inf(1)}, start: board.Board, rules: board.Rules, taboo: 1}
+	s := &searcher{Params: Params{Level: 1, Iterations: 100, Alpha: 1, PairsAfter: 10, Penalty: math.Inf(1)}, start: board.Board, rules: board.Rules, taboo: 1}
 	s.bound.Store(math.Float64bits(math.Inf(-1)))
 
 	return &worker{searcher: s, board: s.start.Clone(), rollouts: make([]rollout, 2), policies: make([]policy, 2)}
@@ -266,7 +267,7 @@ func TestWorker_Allocations(t *testing.T) {
 	}
 }
 
-func BenchmarkNRPA(b *testing.B) {
+func BenchmarkSearch(b *testing.B) {
 	w := newTestWorker()
 
 	var blank policy

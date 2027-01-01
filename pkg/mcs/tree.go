@@ -378,8 +378,8 @@ func (n *Node) descend() (*Node, Decision) {
 		n = child
 
 		move := n.Edge()
-		path.moves = append(path.moves, move)
-		path.score += n.state.Rules.Move(len(move))
+		path.Moves = append(path.Moves, move)
+		path.Score += n.state.Rules.Move(len(move))
 	}
 
 	for n.canDescend() {
@@ -633,7 +633,7 @@ func (n *Node) UpdateTree(decision Decision) {
 		{
 			n.visits++
 
-			score := decision.score
+			score := decision.Score
 
 			// Running mean and variance from B. P. Welford.
 			// This variance computation is numerically stable.
@@ -646,7 +646,7 @@ func (n *Node) UpdateTree(decision Decision) {
 			n.mean = cur
 
 			// Scores can be negative: the first decision is recorded whatever it is.
-			if len(n.best.moves) == 0 || score > n.best.Score() {
+			if len(n.best.Moves) == 0 || score > n.best.Score {
 				n.best = decision
 			}
 		}

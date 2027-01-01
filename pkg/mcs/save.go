@@ -26,7 +26,7 @@ func SaveBest(dir, problem string, solution Decision) (bool, error) {
 		if _, err := fmt.Sscanf(string(old), "score: %g", &score); err != nil {
 			return false, fmt.Errorf("%s: not a solution file: %w", path, err)
 		}
-		if score >= solution.Score() {
+		if score >= solution.Score {
 			return false, nil
 		}
 	case !os.IsNotExist(err):
@@ -89,13 +89,13 @@ func LoadBest(dir, problem string, initial chaingame.Game) (Decision, error) {
 			return Decision{}, fmt.Errorf("%s: can't play move %d, %s", path, i, fields[0])
 		}
 
-		solution.moves = append(solution.moves, tile)
-		solution.score += game.Rules.Move(len(tile))
+		solution.Moves = append(solution.Moves, tile)
+		solution.Score += game.Rules.Move(len(tile))
 		game = game.Remove(tile)
 	}
 
-	if solution.score += game.Score(); solution.score != score {
-		return Decision{}, fmt.Errorf("%s: worth %g instead of %g", path, solution.score, score)
+	if solution.Score += game.Score(); solution.Score != score {
+		return Decision{}, fmt.Errorf("%s: worth %g instead of %g", path, solution.Score, score)
 	}
 
 	return solution, nil
