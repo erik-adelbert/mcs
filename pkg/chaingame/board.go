@@ -107,20 +107,15 @@ func (b Board) Dims() (h, w int) {
 }
 
 // Histogram counts board blocks grouped by color.
-func (b Board) Histogram() Histogram {
-	if b.Len() == 0 {
-		return nil
-	}
-
-	m := make(Histogram, int(AllColors))
-	for i, row := range b {
-		for j := range row {
-			m[b[i][j]] = m[b[i][j]] + 1.0
+func (b Board) Histogram() (h Histogram) {
+	for _, row := range b {
+		for _, color := range row {
+			h[color]++
 		}
 	}
-	delete(m, NoColor) // Remove empty cells count
+	h[NoColor] = 0 // empty cells don't count
 
-	return m
+	return h
 }
 
 // Len is the board number of blocks.
@@ -181,6 +176,14 @@ func (b Board) TileAt(r, c int) Tile {
 		}
 	}
 	return nil
+}
+
+// TileColor returns the color of a tile, the one of its first block.
+func (b Board) TileColor(t Tile) Color {
+	if len(t) == 0 {
+		return NoColor
+	}
+	return b[t[0].r][t[0].c]
 }
 
 // Remove a tile from the board, in place and without allocating: the tile's

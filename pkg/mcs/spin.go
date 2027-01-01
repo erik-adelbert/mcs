@@ -16,14 +16,10 @@ const (
 )
 
 // spinlock are locks suited for very short period of time.
+// The zero value is unlocked.
 // see https://en.wikipedia.org/wiki/Spinlock
 type spinlock struct {
 	f atomic.Uint32
-}
-
-// newSpinlock allocates and returns an unlocked spinlock.
-func newSpinlock() *spinlock {
-	return &spinlock{}
 }
 
 // GetLock will try to lock sl and return whether it succeed or not without blocking.

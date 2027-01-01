@@ -2,12 +2,12 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package mcs
+package nrpa
 
 import (
 	"math/bits"
 
-	"mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
 )
 
 // Shape hints look at what surrounds a tile, and at which blocks touch when the

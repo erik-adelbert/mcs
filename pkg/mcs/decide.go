@@ -8,55 +8,40 @@ package mcs
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
 )
 
 // Decision is made of a sequence of moves from the starting position that yields
 // the recorded score. Decisions are formed during selection/expansion and finalized
 // during games simulations.
 type Decision struct {
-	moves MoveSequence
-	score float64
+	Moves []chaingame.Tile
+	Score float64
 }
 
 // Clone returns an independent copy of a decision.
 func (d Decision) Clone() Decision {
-	var clone Decision
-
-	clone.moves = make(MoveSequence, d.Moves().Len())
-	copy(clone.moves, d.Moves())
-	clone.score = d.Score()
-	return clone
+	d.Moves = slices.Clone(d.Moves)
+	return d
 }
 
 // Join merges two decisions.
 func (d Decision) Join(other Decision) Decision {
-	d.moves = d.moves.Join(other.Moves())
-	d.score += other.Score()
+	d.Moves = append(d.Moves, other.Moves...)
+	d.Score += other.Score
 	return d
-}
-
-// Moves is a getter.
-func (d Decision) Moves() MoveSequence {
-	return d.moves
-}
-
-// Score is a getter.
-func (d Decision) Score() float64 {
-	return d.score
 }
 
 func (d Decision) String() string {
 	var sb strings.Builder
 
-	if _, err := fmt.Fprintf(&sb, "score: %g\n", d.score); err != nil {
-		panic(err)
-	}
+	fmt.Fprintf(&sb, "score: %g\n", d.Score)
 
-	for i := 0; i < len(d.moves); i++ {
-		if _, err := fmt.Fprintf(&sb, "%2d: %s\t", i, d.moves[i].String()); err != nil {
-			panic(err)
-		}
+	for i := 0; i < len(d.Moves); i++ {
+		fmt.Fprintf(&sb, "%2d: %s\t", i, d.Moves[i].String())
 
 		if (i+1)%6 == 0 {
 			sb.WriteByte('\n')

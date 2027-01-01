@@ -2,26 +2,27 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// This file implements Nested Rollout Policy Adaptation (NRPA) for samegame.
+// Package nrpa implements Nested Rollout Policy Adaptation, a search which learns
+// how to play while it plays. It follows the rules of the game it's given, but
+// its hints and its way to keep a color for the end were tuned for samegame.
 // see [2011 Rosin], Nested Rollout Policy Adaptation for Monte Carlo Tree Search
 // and [2016 Cazenave], Nested Rollout Policy Adaptation with Selective Policies.
-
-package mcs
+package nrpa
 
 import (
+	"context"
 	"math"
 	"math/rand"
 	"slices"
 	"sync"
 	"sync/atomic"
-	"time"
 
-	"mcs/games/samegame"
-	"mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/pkg/mcs"
 )
 
-// NRPA holds the parameters of a search.
-type NRPA struct {
+// Params holds the parameters of a search.
+type Params struct {
 	Level      int     // nesting level, a search plays Playouts * Iterations^Level games
 	Iterations int     // iterations per level
 	Playouts   int     // games played at level 1 before learning from the best, at least 1
@@ -78,27 +79,28 @@ func (r *rollout) reset() {
 }
 
 // moves returns an independent copy of the moves of the game.
-func (r *rollout) moves() MoveSequence {
-	moves := make(MoveSequence, len(r.ends))
+func (r *rollout) moves() []chaingame.Tile {
+	moves := make([]chaingame.Tile, len(r.ends))
 
 	start := 0
 	for i, end := range r.ends {
-		moves[i] = samegame.Move(slices.Clone(r.blocks[start:end]))
+		moves[i] = slices.Clone(r.blocks[start:end])
 		start = end
 	}
 	return moves
 }
 
 type searcher struct {
-	NRPA
+	Params
 
 	start chaingame.Board
+	rules chaingame.Rules
 	taboo chaingame.Color
 	done  <-chan struct{}
 
 	bound    atomic.Uint64 // score of the best game, as float64 bits
 	mutex    sync.Mutex
-	best     Decision
+	best     mcs.Decision
 	playouts int64
 
 	shared sharedSearch // protected by mutex
@@ -113,21 +115,18 @@ type sharedSearch struct {
 	deltas     []float64
 }
 
-// Search plays games from the initial state until the duration has elapsed and
+// Search plays games from the initial state until the context is done and
 // returns the best one with the number of games played. Searches are run one
 // after the other, each starting from a blank policy.
-func (n NRPA) Search(initial GameState, duration time.Duration) (Decision, int64) {
-	done := make(chan struct{})
-	time.AfterFunc(duration, func() { close(done) })
-
-	s := newSearcher(n, samegame.SameBoard(initial).Board, done)
+func (p Params) Search(ctx context.Context, initial chaingame.Game) (mcs.Decision, int64) {
+	s := newSearcher(p, initial.Board, initial.Rules, ctx.Done())
 
 	var wg sync.WaitGroup
-	for range n.Workers {
+	for range p.Workers {
 		wg.Go(func() {
 			w := newWorker(s, s.start, s.Level)
 
-			// At least one game, however short the duration.
+			// At least one game, however short the time.
 			var blank policy
 			for first := true; first || !s.over(); first = false {
 				if s.Shared && s.Level > 0 {
@@ -148,8 +147,8 @@ func (n NRPA) Search(initial GameState, duration time.Duration) (Decision, int64
 }
 
 // newSearcher prepares the search of a board.
-func newSearcher(n NRPA, board chaingame.Board, done <-chan struct{}) *searcher {
-	s := &searcher{NRPA: n, start: board, taboo: n.Taboo, done: done}
+func newSearcher(p Params, board chaingame.Board, rules chaingame.Rules, done <-chan struct{}) *searcher {
+	s := &searcher{Params: p, start: board, rules: rules, taboo: p.Taboo, done: done}
 	s.bound.Store(math.Float64bits(math.Inf(-1)))
 
 	if h, w := board.Dims(); h > maxRows || w > maxColumns {
@@ -157,7 +156,7 @@ func newSearcher(n NRPA, board chaingame.Board, done <-chan struct{}) *searcher 
 	}
 
 	if s.taboo == chaingame.NoColor {
-		most, counts := 0.0, board.Histogram()
+		most, counts := 0, board.Histogram()
 		for color := chaingame.NoColor + 1; color < chaingame.AllColors; color++ {
 			if counts[color] > most {
 				s.taboo, most = color, counts[color]
@@ -191,7 +190,7 @@ func (s *searcher) record(r *rollout) {
 	defer s.mutex.Unlock()
 
 	if r.score > math.Float64frombits(s.bound.Load()) {
-		s.best = Decision{score: r.score, moves: r.moves()}
+		s.best = mcs.Decision{Score: r.score, Moves: r.moves()}
 		s.bound.Store(math.Float64bits(r.score))
 	}
 }
@@ -342,7 +341,7 @@ func (w *worker) playout(pol *policy, r *rollout) {
 		r.blocks = append(r.blocks, tile...)
 		r.ends = append(r.ends, len(r.blocks))
 		r.chosen = append(r.chosen, i)
-		r.score += samegame.Move(tile).Score()
+		r.score += w.rules.Move(len(tile))
 
 		w.left[w.tiler.Colors()[w.legal[i]]] -= len(tile)
 		w.left[chaingame.AllColors] -= len(tile)
@@ -357,7 +356,7 @@ func (w *worker) playout(pol *policy, r *rollout) {
 			}
 		}
 	}
-	r.score += samegame.EndScore(float64(left))
+	r.score += w.rules.End(left, board.Cap())
 
 	r.played = true
 	w.playouts++

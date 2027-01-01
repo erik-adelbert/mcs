@@ -1,18 +1,18 @@
-package mcs
+package nrpa
 
 import (
 	"math/rand"
 	"testing"
 
-	"mcs/games/samegame"
-	"mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/games/samegame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
 )
 
 // Shapes are checked against blocks which fall one by one.
 func TestShapes_features(t *testing.T) {
 	const rows, cols = 9, 11
 
-	board := samegame.NewSameBoard(rows, cols)
+	board := chaingame.NewGame(rows, cols, samegame.Rules{})
 	board.Randomize(chaingame.Red, chaingame.Green, chaingame.Blue, chaingame.Yellow)
 
 	var tiler chaingame.Tiler
@@ -121,10 +121,10 @@ func slowFeatures(board chaingame.Board, tile chaingame.Tile, color, taboo chain
 
 // The biases which are remembered must be the ones computed again.
 func TestWorker_shapeHint(t *testing.T) {
-	board := samegame.NewSameBoard(9, 11)
+	board := chaingame.NewGame(9, 11, samegame.Rules{})
 	board.Randomize(chaingame.Red, chaingame.Green, chaingame.Blue, chaingame.Yellow)
 
-	search := newSearcher(NRPA{Taboo: chaingame.Red}, board.Board, make(chan struct{}))
+	search := newSearcher(Params{Taboo: chaingame.Red}, board.Board, samegame.Rules{}, make(chan struct{}))
 	w := newWorker(search, board.Board, 1)
 
 	known := 0
@@ -171,7 +171,7 @@ func TestWorker_shapeHint(t *testing.T) {
 }
 
 func BenchmarkShapes_features(b *testing.B) {
-	board := samegame.NewSameBoard(15, 15)
+	board := chaingame.NewGame(15, 15, samegame.Rules{})
 	board.Randomize(chaingame.Red, chaingame.Green, chaingame.Blue, chaingame.Yellow, chaingame.Violet)
 
 	var tiler chaingame.Tiler

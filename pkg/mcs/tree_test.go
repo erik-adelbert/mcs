@@ -4,11 +4,51 @@ import (
 	"math"
 	"testing"
 
-	"mcs/games/samegame"
+	"github.com/erik-adelbert/mcs/games/samegame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
 )
 
-func TestNewMCNode(t *testing.T) {
+// newTestTree returns the tree of a game which has at least a move.
+func newTestTree(t *testing.T, game chaingame.Game, params Params) *Tree {
+	t.Helper()
 
+	tree, err := NewTree(game, params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tree
+}
+
+func TestNewTree(t *testing.T) {
+	over := chaingame.NewGame(1, 3, samegame.Rules{})
+	over.Load([]string{"RGB"})
+	if _, err := NewTree(over, Params{}); err != ErrNoMove {
+		t.Errorf("a finished game: wanted %v, got %v", ErrNoMove, err)
+	}
+
+	game := chaingame.NewGame(1, 3, samegame.Rules{})
+	game.Load([]string{"RRG"})
+	tree := newTestTree(t, game, Params{})
+	if tree.UCB == nil || tree.Policy == nil || tree.MaxNodes != DefaultMaxNodes || tree.Nodes() != 1 {
+		t.Errorf("wrong defaults: %+v", tree.Params)
+	}
+}
+
+// Each tree has its own parameters and its own count of nodes.
+func TestTree_Independent(t *testing.T) {
+	game := chaingame.NewGame(2, 4, samegame.Rules{})
+	game.Load([]string{"RRGG", "BBYY"})
+
+	constant := func(x float64) UCB { return func(*Node) float64 { return x } }
+	a, b := newTestTree(t, game, Params{UCB: constant(1)}), newTestTree(t, game, Params{UCB: constant(2)})
+	a.expandRoot()
+
+	if a.Nodes() != 5 || b.Nodes() != 1 {
+		t.Errorf("wanted 5 nodes and 1, got %d and %d", a.Nodes(), b.Nodes())
+	}
+	if x, y := a.Root().UCB(), b.Root().UCB(); x != 1 || y != 2 {
+		t.Errorf("wanted the formula of each tree, got %g and %g", x, y)
+	}
 }
 
 func TestMCNode_Best(t *testing.T) {
@@ -85,32 +125,34 @@ func TestMCNode_Unlock(t *testing.T) {
 
 // The best decision is recorded even when every score is negative.
 func TestMCNode_UpdateTree(t *testing.T) {
-	board := samegame.NewSameBoard(2, 4)
+	board := chaingame.NewGame(2, 4, samegame.Rules{})
 	board.Load([]string{"RRGB", "BGBG"})
 
-	root := NewRoot(GameState(board), 0, 0, 0)
-	moves := MoveSequence{}.Enqueue(root.Hand().List()[0])
+	root := newTestTree(t, board, Params{}).Root()
+	moves := root.Hand().Tiles(chaingame.AllColors)[:1]
 
 	for _, step := range []struct{ score, best float64 }{
 		{-16, -16}, // first decision
 		{-25, -16}, // worse
 		{-4, -4},   // better
 	} {
-		root.UpdateTree(Decision{moves: moves, score: step.score})
+		root.UpdateTree(Decision{Moves: moves, Score: step.score})
 
-		if best := root.Best(); best.Score() != step.best || best.Moves().Len() != 1 {
+		if best := root.Best(); best.Score != step.best || len(best.Moves) != 1 {
 			t.Fatalf("after %g: wanted 1 move scoring %g, got %d scoring %g",
-				step.score, step.best, best.Moves().Len(), best.Score())
+				step.score, step.best, len(best.Moves), best.Score)
 		}
 	}
 }
 
 // A finished game has no move left to expand, however often it is visited.
 func TestMCNode_Grow(t *testing.T) {
-	board := samegame.NewSameBoard(2, 4)
+	board := chaingame.NewGame(2, 4, samegame.Rules{})
 	board.Load([]string{"RRGB", "BGBG"})
 
-	root := GrowTree(NewRoot(GameState(board), 0, 0, 0))
+	tree := newTestTree(t, board, Params{})
+	tree.expandRoot()
+	root := tree.Root()
 	finished := root.Down()[0]
 	finished.visits = VisitThreshold + 1
 
@@ -122,12 +164,9 @@ func TestMCNode_Grow(t *testing.T) {
 // A full tree stops growing, and selection goes on through the nodes which
 // still have untried moves.
 func TestMCNode_Full(t *testing.T) {
-	defer func(max int) { MaxNodes = max }(MaxNodes)
-	MaxNodes = 3
-
-	board := samegame.NewSameBoard(2, 4)
+	board := chaingame.NewGame(2, 4, samegame.Rules{})
 	board.Load([]string{"RRGG", "BBYY"})
-	root := NewRoot(GameState(board), 0, 0, 0)
+	root := newTestTree(t, board, Params{MaxNodes: 3}).Root()
 	root.visits = VisitThreshold + 1
 
 	if root.grow() == nil || root.canDescend() {
@@ -151,7 +190,7 @@ func TestMCNode_Full(t *testing.T) {
 // isn't greedy.
 func TestMCNode_pickIdle(t *testing.T) {
 	child := func(value float64, status NodeStatus) *Node {
-		return &Node{spinlock: newSpinlock(), value: value, status: status}
+		return &Node{value: value, status: status}
 	}
 	low, high, busy := child(math.Inf(-1), idle), child(10, idle), child(20, walked)
 	tie := child(10, idle)
@@ -184,9 +223,9 @@ func TestMCNode_pickIdle(t *testing.T) {
 
 // BenchmarkDownselect selects among the children of a node of average width.
 func BenchmarkDownselect(b *testing.B) {
-	n := &Node{spinlock: newSpinlock(), visits: 1, ε: 0.03}
+	n := &Node{visits: 1, tree: &Tree{Params: Params{Epsilon: 0.03}}}
 	for i := range 44 {
-		n.down = append(n.down, &Node{spinlock: newSpinlock(), value: float64(i * 37 % 44)})
+		n.down = append(n.down, &Node{value: float64(i * 37 % 44)})
 	}
 
 	for b.Loop() {

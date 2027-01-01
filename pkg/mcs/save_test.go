@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"mcs/games/samegame"
+	"github.com/erik-adelbert/mcs/games/samegame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
 )
 
 // A stored solution is only replaced by a better one.
@@ -24,7 +24,7 @@ func TestSaveBest(t *testing.T) {
 		{100, false, "score: 100"},
 		{110, true, "score: 110"},
 	} {
-		written, err := SaveBest(dir, "somewhere/problem01.txt", Decision{score: step.score})
+		written, err := SaveBest(dir, "somewhere/problem01.txt", Decision{Score: step.score})
 		if err != nil || written != step.written {
 			t.Fatalf("%g: wanted written %v, got %v (%v)", step.score, step.written, written, err)
 		}
@@ -43,19 +43,18 @@ func TestSaveBest(t *testing.T) {
 	if err := os.WriteFile(path, []byte("15 15\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if written, err := SaveBest(dir, path, Decision{score: 1}); written || err == nil {
+	if written, err := SaveBest(dir, path, Decision{Score: 1}); written || err == nil {
 		t.Errorf("another kind of file mustn't be overwritten")
 	}
 }
 
 // A stored solution is read back as it was, and only if it can be played.
 func TestLoadBest(t *testing.T) {
-	board := samegame.NewSameBoard(4, 4)
+	board := chaingame.NewGame(4, 4, samegame.Rules{})
 	board.Load([]string{"RRGB", "BGBG", "GGRR", "BRBB"})
-	initial := GameState(board)
+	initial := board
 
-	search := NRPA{Level: 1, Iterations: 10, Alpha: 1, PairsAfter: 10, Workers: 1}
-	game, _ := search.Search(initial.Clone(), 0*time.Second)
+	game := sample(initial.Clone(), new(chaingame.Tiler), nil, chaingame.TabooColor)
 
 	dir := t.TempDir()
 	if _, err := SaveBest(dir, "problem01.txt", game); err != nil {

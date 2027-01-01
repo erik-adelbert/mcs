@@ -2,180 +2,43 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
+// Package bencher times searches.
 package bencher
 
 import (
-	"bufio"
+	"context"
+	"fmt"
 	"io"
-	"log"
-	"mcs/pkg/mcs"
 	"time"
+
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
+	"github.com/erik-adelbert/mcs/pkg/mcs"
 )
 
-type Benchmark struct {
-	time.Duration
-
-	name string
-	game *Game
-	out  *log.Logger
-}
-
-func NewBenchmark(name string, duration time.Duration, logfile io.Writer) *Benchmark {
-	const KB = 1024
-
-	writer := bufio.NewWriterSize(logfile, 1*KB)
-	out := log.New(writer, name, 0)
-
-	return &Benchmark{Duration: duration, name: name, out: out}
-}
-
-func (b *Benchmark) Attach(game *Game) {
-	b.game = game
-}
-
-func (b *Benchmark) Detach() *Game {
-	var game *Game
-
-	game, b.game = b.game, nil
-	return game
-}
-
-func (b *Benchmark) Run() error {
-	mcs.NodeCountReset()
-
-	game := b.game
-
-	initial := game.p.Initial()
-	ε, C, W := game.s.Ε(), game.s.C(), game.s.W()
-
-	policies := game.s.Policies()
-
-	fun, duration := game.s.fun, b.Duration
-
-	var result mcs.Decision
-	start := time.Now()
-	{
-		root := mcs.NewRoot(initial, ε, C, W)
-		result = fun(root, policies, duration)
-	}
-	elapsed := time.Since(start)
-
-	b.out.Println(" ", mcs.Search(fun).String(), game.Name(), elapsed, mcs.NodeCount(), result)
-
-	return nil
-}
-
-type Game struct {
-	name string
-	p    *Problem
-	s    *Searcher
-}
-
-func NewGame() *Game {
-	return &Game{}
-}
-
-func (g *Game) Name() string {
-	return g.name
-}
-
-func (g *Game) P() *Problem {
-	return g.p
-}
-
-func (g *Game) S() *Searcher {
-	return g.s
-}
-
-func (g *Game) SetName(name string) {
-	g.name = name
-}
-
-func (g *Game) SetP(p *Problem) {
-	g.p = p
-}
-
-func (g *Game) SetS(s *Searcher) {
-	g.s = s
-}
-
+// A Problem is a game to solve.
 type Problem struct {
-	name    string
-	initial mcs.GameState
+	Name string
+	Game chaingame.Game
 }
 
-func NewProblem(name string) *Problem {
-	return &Problem{name: name}
-}
+// Run searches a problem for a while and writes the result, with the time it
+// took and the number of nodes. The name of the benchmark starts the line.
+func Run(out io.Writer, name string, problem Problem, search mcs.Search, params mcs.Params, duration time.Duration) error {
+	tree, err := mcs.NewTree(problem.Game, params)
+	if err != nil {
+		return err
+	}
 
-func (p *Problem) Initial() mcs.GameState {
-	return p.initial
-}
+	ctx, cancel := context.WithTimeout(context.Background(), duration)
+	defer cancel()
 
-func (p *Problem) Name() string {
-	return p.name
-}
+	start := time.Now()
+	result, err := search(ctx, tree)
+	elapsed := time.Since(start)
+	if err != nil {
+		return err
+	}
 
-func (p *Problem) SetInitial(initial mcs.GameState) {
-	p.initial = initial
-}
-
-func (p *Problem) SetName(name string) {
-	p.name = name
-}
-
-type Searcher struct {
-	name string
-
-	fun mcs.Search
-
-	policies []mcs.GamePolicy
-
-	ε float64
-	c float64
-	w float64
-}
-
-func NewSearcher(name string) *Searcher {
-	return &Searcher{name: name}
-}
-
-func (s *Searcher) C() float64 {
-	return s.c
-}
-
-func (s *Searcher) Ε() float64 {
-	return s.ε
-}
-
-func (s *Searcher) Name() string {
-	return s.name
-}
-
-func (s *Searcher) Policies() []mcs.GamePolicy {
-	return s.policies
-}
-
-func (s *Searcher) SetC(c float64) {
-	s.c = c
-}
-
-func (s *Searcher) SetΕ(ε float64) {
-	s.ε = ε
-}
-
-func (s *Searcher) SetFun(fun mcs.Search) {
-	s.fun = fun
-}
-
-func (s *Searcher) SetPolicies(policies []mcs.GamePolicy) {
-	s.policies = policies
-}
-
-func (s *Searcher) SetW(w float64) {
-	s.w = w
-}
-
-func (s *Searcher) W() float64 {
-	return s.w
+	_, err = fmt.Fprintln(out, name+"_"+problem.Name+" ", search, problem.Name, elapsed, tree.Nodes(), result)
+	return err
 }

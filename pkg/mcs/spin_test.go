@@ -2,10 +2,6 @@ package mcs
 
 import "testing"
 
-func TestNewSpinlock(t *testing.T) {
-
-}
-
 func TestSpinlock_GetLock(t *testing.T) {
 
 }

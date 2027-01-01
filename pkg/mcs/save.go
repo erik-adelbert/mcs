@@ -11,7 +11,7 @@ import (
 	"regexp"
 	"strconv"
 
-	"mcs/games/samegame"
+	"github.com/erik-adelbert/mcs/pkg/chaingame"
 )
 
 // SaveBest writes a solution of a problem in dir, under the name of the problem
@@ -26,7 +26,7 @@ func SaveBest(dir, problem string, solution Decision) (bool, error) {
 		if _, err := fmt.Sscanf(string(old), "score: %g", &score); err != nil {
 			return false, fmt.Errorf("%s: not a solution file: %w", path, err)
 		}
-		if score >= solution.Score() {
+		if score >= solution.Score {
 			return false, nil
 		}
 	case !os.IsNotExist(err):
@@ -63,7 +63,7 @@ var storedMove = regexp.MustCompile(`\((\d+),(\d+)\)\{(\d+)\}`)
 
 // LoadBest reads the solution of a problem written by SaveBest in dir, and
 // checks it by playing it from the initial state.
-func LoadBest(dir, problem string, initial GameState) (Decision, error) {
+func LoadBest(dir, problem string, initial chaingame.Game) (Decision, error) {
 	path := filepath.Join(dir, filepath.Base(problem))
 
 	text, err := os.ReadFile(path)
@@ -77,31 +77,25 @@ func LoadBest(dir, problem string, initial GameState) (Decision, error) {
 	}
 
 	var solution Decision
-	board := samegame.SameBoard(initial).Board.Clone()
+	game := initial.Clone()
 
 	for i, fields := range storedMove.FindAllStringSubmatch(string(text), -1) {
 		row, _ := strconv.Atoi(fields[1])
 		column, _ := strconv.Atoi(fields[2])
 		size, _ := strconv.Atoi(fields[3])
 
-		tile := board.TileAt(row, column)
+		tile := game.TileAt(row, column)
 		if len(tile) != size || size < 2 {
 			return Decision{}, fmt.Errorf("%s: can't play move %d, %s", path, i, fields[0])
 		}
 
-		move := samegame.Move(tile)
-		solution.moves = append(solution.moves, move)
-		solution.score += move.Score()
-		board = board.Remove(tile)
+		solution.Moves = append(solution.Moves, tile)
+		solution.Score += game.Rules.Move(len(tile))
+		game = game.Remove(tile)
 	}
 
-	left := 0.0
-	for _, count := range board.Histogram() {
-		left += count
-	}
-
-	if solution.score += samegame.EndScore(left); solution.score != score {
-		return Decision{}, fmt.Errorf("%s: worth %g instead of %g", path, solution.score, score)
+	if solution.Score += game.Score(); solution.Score != score {
+		return Decision{}, fmt.Errorf("%s: worth %g instead of %g", path, solution.Score, score)
 	}
 
 	return solution, nil

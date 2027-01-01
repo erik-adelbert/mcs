@@ -6,11 +6,11 @@ import (
 )
 
 func TestUCBTunedSinglePlayer(t *testing.T) {
-	up := &Node{spinlock: newSpinlock(), visits: 100}
+	up := &Node{visits: 100}
 	n := &Node{
-		spinlock: newSpinlock(), up: up,
-		visits: 4, mean: 10, variance: 1000, c: 40, w: 0.5,
-		best: Decision{score: 30},
+		up:     up,
+		visits: 4, mean: 10, variance: 1000, tree: &Tree{Params: Params{C: 40, W: 0.5}},
+		best: Decision{Score: 30},
 	}
 
 	χ := math.Sqrt(2 * math.Log(100) / 4)

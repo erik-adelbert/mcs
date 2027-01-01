@@ -5,13 +5,14 @@
 package mcs
 
 import (
+	"context"
 	"reflect"
 	"runtime"
-	"time"
 )
 
-// Search is a function that implements a Monte-Carlo technique.
-type Search func(*Node, []GamePolicy, time.Duration) Decision
+// Search is a function that implements a Monte-Carlo technique. It explores a
+// tree until the context is done and returns the best game found.
+type Search func(context.Context, *Tree) (Decision, error)
 
 func (s Search) String() string {
 	return runtime.FuncForPC(reflect.ValueOf(s).Pointer()).Name()

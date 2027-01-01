@@ -172,9 +172,7 @@ func (c cmd) Count() {
 func (c cmd) Down() {
 	var sb strings.Builder
 	for i := 0; i < len(node.down); i++ {
-		if _, err := fmt.Fprintf(&sb, "%2d: %v\t@%p\t", i, node.down[i].edge, node.down[i]); err != nil {
-			panic(err)
-		}
+		fmt.Fprintf(&sb, "%2d: %v\t@%p\t", i, node.down[i].edge, node.down[i])
 
 		if (i+1)%3 == 0 {
 			sb.WriteByte('\n')
@@ -241,11 +239,11 @@ func (c cmd) Help() {
 }
 
 func (c cmd) Ls() {
-	node := reflect.ValueOf(*node)
+	node := reflect.TypeFor[Node]()
 
 	fields := make([]string, 0, node.NumField())
-	for i := 0; i < node.NumField(); i++ {
-		fields = append(fields, node.Type().Field(i).Name)
+	for field := range node.Fields() {
+		fields = append(fields, field.Name)
 	}
 	fields = fields[1:] // Loose the lock
 
@@ -261,9 +259,7 @@ func (c cmd) Ls() {
 }
 
 func (c cmd) Up() {
-	if _, err := fmt.Printf("@%p\n", node.up); err != nil {
-		panic(err)
-	}
+	fmt.Printf("@%p\n", node.up)
 }
 
 func (c cmd) ascend() {

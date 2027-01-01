@@ -41,16 +41,13 @@ func (c ColorTiles) Colors() []Color {
 }
 
 // Histogram computes counts of blocks by color.
-func (c ColorTiles) Histogram() Histogram {
-	colors := make(Histogram, int(AllColors))
-	for color := range c {
-		tlen := 0
-		for _, tile := range c.Tiles(color) {
-			tlen += len(tile)
+func (c ColorTiles) Histogram() (h Histogram) {
+	for color, tiles := range c {
+		for _, tile := range tiles {
+			h[color] += len(tile)
 		}
-		colors[color] = float64(tlen)
 	}
-	return colors
+	return h
 }
 
 // Len is the number of tiles in a color group. It gives the total number

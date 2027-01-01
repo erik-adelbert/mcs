@@ -7,7 +7,12 @@ $ cd mcs
 $ go run ./cmd/gomer-uct -i -f assets/www.js-games.de/problem01.txt
 ```
 
-Use `-t` to set the search duration, for instance `-t 30s`.
+Use `-t` to set the search duration, for instance `-t 30s`. Ctrl-C stops the
+search earlier and keeps the best game found so far.
+
+`gomer-uct`, `gomer-cmct` and `gomer-meta` also play clickomania, where the only
+goal is to clear the board, with `-rules clickomania`. These solutions are only
+saved when `-save` names a directory.
 
 The search tree stops growing at 500,000 nodes (about 5 GB of memory) while
 simulations go on. Use `-nodes` to change this limit.
@@ -136,6 +141,7 @@ replace it when they find a better one. Use `-save` to choose another directory,
 or `-save ""` to disable this.
 
 See the [up to date documentation.](https://godoc.org/github.com/erik-adelbert/mcs/pkg/mcs)\
-See also the [Clickomania/Samegame boardgame engine documentation.](https://godoc.org/github.com/erik-adelbert/mcs/pkg/chaingame)
+See also the [NRPA documentation](https://godoc.org/github.com/erik-adelbert/mcs/pkg/nrpa)\
+and the [Clickomania/Samegame boardgame engine documentation.](https://godoc.org/github.com/erik-adelbert/mcs/pkg/chaingame)
 
 **_This is an experimental setup which is currently being studied. Do not use for production purposes._**
