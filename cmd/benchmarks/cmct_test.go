@@ -9,156 +9,82 @@
 package benchmark
 
 import (
-	"bufio"
 	"fmt"
 	"log"
-	"mcs/bencher"
-	"mcs/games/samegame"
-	"mcs/pkg/chaingame"
-	"mcs/pkg/mcs"
 	"net/http"
 	_ "net/http/pprof"
 	"os"
 	"runtime"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
+
+	"mcs/bencher"
+	"mcs/games/samegame"
+	"mcs/internal/command"
+	"mcs/pkg/chaingame"
+	"mcs/pkg/mcs"
 )
 
-const (
-	StandardSetPath = "../../assets/www.js-games.de/"
-	KB              = 1024
-)
+const standardSet = "../../assets/www.js-games.de/"
 
 func TestSameGameStandardSet(t *testing.T) {
-
 	go func() {
-		log.Println(http.ListenAndServe("localhost:6060", nil)) // 3...
+		log.Println(http.ListenAndServe("localhost:6060", nil))
 	}()
 
-	problems := make([]*bencher.Problem, 0, 20)
-
+	var problems []bencher.Problem
 	for i := 1; i <= 20; i++ {
-
 		name := fmt.Sprintf("problem%02d", i)
-		problem := bencher.NewProblem(name)
-		problem.SetInitial(load(StandardSetPath + name + ".txt"))
-
-		problems = append(problems, problem)
+		game, err := command.Load(standardSet+name+".txt", samegame.Rules{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		problems = append(problems, bencher.Problem{Name: name, Game: game})
 	}
 
-	// 2...
-	searchers := []*bencher.Searcher{
-		bencher.NewSearcher("Concurrent"),
-		//bencher.NewSearcher("Meta"),
-		//bencher.NewSearcher("Confident"),
+	// Uncomment to compare.
+	searches := []struct {
+		name   string
+		search mcs.Search
+	}{
+		{"Concurrent", mcs.ConcurrentSearch},
+		// {"Meta", mcs.MetaSearch},
+		// {"Confident", mcs.ConfidentSearch},
 	}
-	searchers[0].SetFun(mcs.ConcurrentSearch)
-	//searchers[1].SetFun(mcs.MetaSearch)
-	//searchers[2].SetFun(mcs.ConfidentSearch)
 
-	// 1...
-	constants := []struct{ ε, C, W float64 }{
-		//{0.03, 1000, 0},
-		{0.03, 40, 0},
-		//{0.03, 40, 0.2},
+	params := []mcs.Params{
+		// {Epsilon: 0.03, C: 1000},
+		{Epsilon: 0.03, C: 40},
+		// {Epsilon: 0.03, C: 40, W: 0.2},
 	}
 
 	durations := []time.Duration{
+		// 20 * time.Minute,
 		40 * time.Minute,
-		//20 * time.Minute,
-		//40 * time.Minute,
-		//60 * time.Minute,
+		// 60 * time.Minute,
 	}
 
-	for _, searcher := range searchers {
-		for _, set := range constants {
-			searcher.SetParams(mcs.Params{Epsilon: set.ε, C: set.C, W: set.W, Policy: chaingame.TabooColor})
+	for _, s := range searches {
+		for _, p := range params {
+			p.Policy = chaingame.TabooColor
+
 			for _, duration := range durations {
-				logname := "StandardSet" + searcher.Name() + duration.String() + "C" + fmt.Sprint(set.C)
-				logfile, err := os.Create(logname + ".log")
+				name := fmt.Sprintf("StandardSet%s%vC%g", s.name, duration, p.C)
+
+				out, err := os.Create(name + ".log")
 				if err != nil {
 					t.Fatal(err)
 				}
-				logger := bufio.NewWriterSize(logfile, 1*KB)
-
 				for _, problem := range problems {
-
-					game := bencher.NewGame()
-					game.SetP(problem)
-					game.SetS(searcher)
-
-					name := logname + "_" + problem.Name()
-					benchmark := bencher.NewBenchmark(name, duration, logger)
-					benchmark.Duration = duration
-					benchmark.Attach(game)
-
-					if err := benchmark.Run(); err != nil {
+					if err := bencher.Run(out, name, problem, s.search, p, duration); err != nil {
 						t.Fatal(err)
 					}
-
-					benchmark.Detach()
-					flusher(logger)
-					runtime.GC() // Force memory recuperation before next iteration
+					runtime.GC() // free the tree before the next problem
 				}
-				closer(logfile)
+				if err := out.Close(); err != nil {
+					t.Fatal(err)
+				}
 			}
 		}
 	}
-
-	return
-}
-
-func atoi(s string) int {
-	n, err := strconv.Atoi(s)
-	if err != nil {
-		panic(err)
-	}
-	return n
-}
-
-func readln(reader *bufio.Reader) string {
-	s, _, err := reader.ReadLine()
-	if err != nil {
-		panic(err)
-	}
-	return string(s)
-}
-
-func closer(file *os.File) {
-	if err := file.Close(); err != nil {
-		panic(err)
-	}
-}
-
-func flusher(writer *bufio.Writer) {
-	if err := writer.Flush(); err != nil {
-		panic(err)
-	}
-}
-
-func load(name string) chaingame.Game {
-	file, err := os.Open(name)
-	if err != nil {
-		panic(err)
-	}
-	defer closer(file)
-
-	const KB = 1024
-
-	reader := bufio.NewReaderSize(file, 1*KB)
-
-	fields := strings.Split(readln(reader), " ")
-	h, w := atoi(fields[0]), atoi(fields[1])
-
-	board := make([]string, 0, h)
-	for range h {
-		board = append(board, readln(reader))
-	}
-
-	game := chaingame.NewGame(h, w, samegame.Rules{})
-	game.Load(board)
-
-	return game
 }

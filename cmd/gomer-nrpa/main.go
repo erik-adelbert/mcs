@@ -7,23 +7,19 @@ package main
 
 import (
 	"bufio"
-	"context"
 	"flag"
 	"fmt"
 	"log"
 	"os"
 	"runtime"
-	"strconv"
-	"strings"
 	"time"
 
 	"mcs/games/samegame"
+	"mcs/internal/command"
 	"mcs/pkg/chaingame"
 	"mcs/pkg/mcs"
 	"mcs/pkg/nrpa"
 )
-
-const KB = 1024
 
 var (
 	input     = flag.String("f", "", "problem file")
@@ -46,49 +42,58 @@ var (
 func main() {
 	flag.Parse()
 
-	if len(*input) == 0 {
-		fmt.Fprintln(os.Stderr, "no input file")
-		os.Exit(2)
+	if *input == "" {
+		log.Fatal("no input file")
 	}
 
-	writer := bufio.NewWriterSize(os.Stdout, 1*KB)
+	problem, err := command.Load(*input, samegame.Rules{})
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(problem)
 
-	h, w, board := load(input)
-	b := chaingame.NewGame(h, w, samegame.Rules{})
-	b.Load(board)
-
-	writeln(writer, b.String())
-	flush(writer)
-
-	params := nrpa.Params{Level: *level, Iterations: *iters, Playouts: *playouts, Alpha: *alpha, PairsAfter: *pairs, Taboo: tabooColor(), Penalty: *penalty, Hints: *hints, Shape: *shape, Workers: *workers, Shared: *share}
+	params := nrpa.Params{
+		Level:      *level,
+		Iterations: *iters,
+		Playouts:   *playouts,
+		Alpha:      *alpha,
+		PairsAfter: *pairs,
+		Taboo:      tabooColor(),
+		Penalty:    *penalty,
+		Hints:      *hints,
+		Shape:      *shape,
+		Workers:    *workers,
+		Shared:     *share,
+	}
 
 	start := time.Now()
-	result, played := run(params, b)
+	result, played := run(params, problem)
 	elapsed := time.Since(start)
 
-	save(result)
+	command.Save(*solutions, *input, result)
 
-	replay(writer, b.Clone(), result)
-
-	writeln(writer, fmt.Sprintf("NRPA took %v value: %v (%d playouts)", elapsed, result.Score, played))
-	flush(writer)
+	out := bufio.NewWriter(os.Stdout)
+	command.Replay(out, problem, result)
+	fmt.Fprintf(out, "NRPA took %v value: %v (%d playouts)\n", elapsed, result.Score, played)
+	if err := out.Flush(); err != nil {
+		log.Fatal(err)
+	}
 }
 
 // run searches from scratch, or from the best solution with -polish.
-func run(params nrpa.Params, initial chaingame.Game) (mcs.Decision, int64) {
-	ctx, cancel := context.WithTimeout(context.Background(), *duration)
+func run(params nrpa.Params, problem chaingame.Game) (mcs.Decision, int64) {
+	ctx, cancel := command.Context(*duration)
 	defer cancel()
 
 	if !*polish {
-		return params.Search(ctx, initial)
+		return params.Search(ctx, problem)
 	}
 
-	best, err := mcs.LoadBest(*solutions, *input, initial)
+	best, err := mcs.LoadBest(*solutions, *input, problem)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "nothing to polish: %v\n", err)
-		os.Exit(1)
+		log.Fatalf("nothing to polish: %v", err)
 	}
-	return params.Polish(ctx, initial, best)
+	return params.Polish(ctx, problem, best)
 }
 
 // tabooColor reads the -taboo flag.
@@ -102,87 +107,7 @@ func tabooColor() chaingame.Color {
 		color = chaingame.NewColor(rune((*taboo)[0]))
 	}
 	if color == chaingame.NoColor {
-		fmt.Fprintf(os.Stderr, "unknown taboo color %q\n", *taboo)
-		os.Exit(2)
+		log.Fatalf("unknown taboo color %q", *taboo)
 	}
 	return color
-}
-
-// save keeps the solution if it's the best known one.
-func save(solution mcs.Decision) {
-	if *solutions == "" {
-		return
-	}
-
-	switch written, err := mcs.SaveBest(*solutions, *input, solution); {
-	case err != nil:
-		log.Printf("save: %v", err)
-	case written:
-		log.Printf("save: new best solution of %s: %g", *input, solution.Score)
-	}
-}
-
-func load(fname *string) (h, w int, board []string) {
-	file, err := os.Open(*fname)
-	if err != nil {
-		panic(err)
-	}
-
-	reader := bufio.NewReaderSize(file, 1*KB)
-
-	fields := strings.Split(readln(reader), " ")
-	h, w = atoi(fields[0]), atoi(fields[1])
-
-	board = make([]string, 0, h)
-	for i := 0; i < h; i++ {
-		board = append(board, readln(reader))
-	}
-
-	if err := file.Close(); err != nil {
-		panic(err)
-	}
-
-	return
-}
-
-func replay(writer *bufio.Writer, b chaingame.Game, solution mcs.Decision) {
-	moves := solution.Moves
-	for i, tile := range moves {
-		color := b.TileColor(tile)
-		b = b.Remove(tile)
-
-		writeln(writer, fmt.Sprintf("\n#%d Removed: %s", i+1, color.AnsiColoredString(tile.String())))
-		writeln(writer, b.String())
-	}
-}
-
-func atoi(s string) int {
-	n, err := strconv.Atoi(s)
-	if err != nil {
-		panic(err)
-	}
-	return n
-}
-
-func readln(reader *bufio.Reader) string {
-	s, _, err := reader.ReadLine()
-	if err != nil {
-		panic(err)
-	}
-	return string(s)
-}
-
-func writeln(w *bufio.Writer, s string) {
-	if _, err := w.WriteString(s); err != nil {
-		panic(err)
-	}
-	if err := w.WriteByte('\n'); err != nil {
-		panic(err)
-	}
-}
-
-func flush(w *bufio.Writer) {
-	if err := w.Flush(); err != nil {
-		panic(err)
-	}
 }
